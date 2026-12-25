@@ -1,0 +1,21 @@
+rules_version = '2';
+// 퍼즐 레전드 (puzzlelegend-fbcf4) — 온라인 순위: 읽기는 누구나(20건 이하), 새 기록 추가만, 고치기 · 지우기 불가
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rk/{board}/s/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if validScore(board, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // n 닉네임(1~12자) · s 점수. 원정 = 장×1000 + 줄×100 + 성벽, 방어전 = 막아 낸 단계×1000 + 별
+    function validScore(board, d) {
+      return d.keys().hasOnly(['n', 's']) && d.keys().hasAll(['n', 's'])
+        && d.n is string && d.n.size() >= 1 && d.n.size() <= 12
+        && d.s is int && d.s >= 1
+        && (((board == 'run' || board.matches('^day[0-9]{6}$')) && d.s <= 9999)
+          || (board == 'def' && d.s <= 50150));
+    }
+  }
+}

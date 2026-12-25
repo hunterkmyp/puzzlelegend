@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1b2a33" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>퍼즐 레전드: 멜리스의 방패선</title>
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+
+    <!-- 1. 첫 화면 -->
+    <section id="screen-title" class="screen active">
+      <canvas id="title-scene" class="scene"></canvas>
+      <div class="title-sky">
+        <img id="title-sun" class="title-sun" alt="" />
+        <h1>퍼즐 레전드</h1>
+        <p>멜리스의 방패선</p>
+      </div>
+      <button id="title-heroes" class="title-heroes" aria-label="영웅 편성"></button>
+      <div class="title-wall">
+        <div class="wall-inner">
+          <button id="btn-resume" class="btn btn-gold big hidden"></button>
+          <button id="btn-start" class="btn btn-gold big">새 원정 출발</button>
+          <div class="mode-row">
+            <button id="btn-classic" class="btn btn-stone tall"></button>
+            <button id="btn-daily" class="btn btn-stone tall"></button>
+            <button id="btn-puzzle-mode" class="btn btn-stone tall"></button>
+          </div>
+          <div class="sub-row">
+            <button id="btn-roster" class="btn btn-flat"></button>
+            <button id="btn-barracks" class="btn btn-flat"></button>
+            <button id="btn-ach" class="btn btn-flat"></button>
+          </div>
+          <div class="title-foot">
+            <span id="title-meta"></span>
+            <span class="foot-btns">
+              <button id="btn-rank" class="btn btn-flat rank-btn"></button>
+              <button id="btn-guide" class="rbtn" aria-label="전투 방법"></button>
+              <button id="btn-settings" class="rbtn" aria-label="설정"></button>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 원정 지도 -->
+    <section id="screen-map" class="screen">
+      <canvas id="map-paper" class="scene"></canvas>
+      <header class="map-head">
+        <button id="btn-map-home" class="rbtn" aria-label="첫 화면으로"></button>
+        <h2 id="map-title"></h2>
+        <div class="map-stats">
+          <span class="chip" id="map-hp"></span>
+          <span class="chip" id="map-gold"></span>
+          <span class="chip" id="map-atk"></span>
+        </div>
+        <button id="map-relics" class="relics" aria-label="가진 유물"></button>
+        <button id="btn-map-set" class="rbtn" aria-label="설정"></button>
+      </header>
+      <div id="map-stage" class="map-stage">
+        <svg id="map-lines" class="map-lines"></svg>
+        <div id="map-nodes" class="map-nodes"></div>
+      </div>
+      <p class="map-hint" id="map-hint"></p>
+    </section>
+
+    <!-- 3. 전투 -->
+    <section id="screen-battle" class="screen">
+      <aside class="side side-info">
+        <h3>병종</h3>
+        <ul id="side-units"></ul>
+        <p class="keys"><b>방향키</b> 칸 이동 <b>스페이스</b> 잡기 <b>1 2 3</b> 영웅 <b>P</b> 멈춤 <b>F</b> 빠르게</p>
+      </aside>
+
+      <div class="hud">
+        <button id="btn-pause" class="rbtn" aria-label="일시정지"></button>
+        <div class="hud-mid">
+          <b id="hud-act"></b>
+          <span id="wave-pips" class="pips"></span>
+        </div>
+        <button id="btn-retry" class="rbtn hidden" aria-label="퍼즐 다시 하기"></button>
+        <button id="btn-speed" class="rbtn" aria-label="빠르게"></button>
+      </div>
+
+      <div id="battlefield" class="field">
+        <canvas id="field-scene" class="scene"></canvas>
+        <div id="boss-hud" class="boss-hud hidden">
+          <div><b id="boss-name"></b><span id="boss-weak"></span></div>
+          <div class="bar"><i id="boss-fill"></i></div>
+        </div>
+        <div class="lanes" id="lanes">
+          <div id="lane-marks" class="lane-marks"></div>
+          <div id="enemies-layer"></div>
+          <div id="pop-layer"></div>
+        </div>
+        <div id="combo" class="combo"></div>
+        <div id="banners"></div>
+        <div id="danger" class="danger"></div>
+      </div>
+
+      <div class="rampart" id="rampart">
+        <div class="hpbar"><i id="hp-lag"></i><i id="hp-fill"></i><span id="hp-text"></span></div>
+      </div>
+
+      <div class="board-wrap" id="board-wrap">
+        <div id="board" class="board" tabindex="0" aria-label="퍼즐 판"></div>
+      </div>
+
+      <div id="hero-bar" class="hero-bar"></div>
+      <canvas id="fx" class="fx"></canvas>
+    </section>
+
+    <!-- 4. 두루마리 창 -->
+    <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="sheet" id="sheet">
+        <div class="sheet-head">
+          <h3 id="modal-title"></h3>
+          <button id="modal-x" class="rbtn hidden" aria-label="닫기"></button>
+        </div>
+        <p id="modal-desc"></p>
+        <div id="modal-body" class="sheet-body"></div>
+        <div id="modal-actions" class="sheet-actions"></div>
+      </div>
+    </div>
+    <div id="toast-box" class="toast-box" aria-live="polite"></div>
+  </div>
+
+  <script src="art.js"></script>
+  <script src="sfx.js"></script>
+  <script src="audio.js"></script>
+  <script src="data.js"></script>
+  <script src="icons.js"></script>
+  <script src="fx.js"></script>
+  <script src="rank.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
