@@ -83,7 +83,6 @@
           <b id="hud-act"></b>
           <span id="wave-pips" class="pips"></span>
         </div>
-        <button id="btn-retry" class="rbtn hidden" aria-label="퍼즐 다시 하기"></button>
         <button id="btn-speed" class="rbtn" aria-label="빠르게"></button>
       </div>
 
@@ -115,6 +114,30 @@
       <canvas id="fx" class="fx"></canvas>
     </section>
 
+    <!-- 5. 진형 퍼즐 -->
+    <section id="screen-puzzle" class="screen">
+      <header class="pz-head">
+        <div class="pz-badge"><b id="pz-num">1</b><small id="pz-place"></small></div>
+        <div class="pz-info">
+          <span class="pz-stat">남은 이동 <b id="pz-moves"></b></span>
+          <span class="pz-stat">남은 적 <b id="pz-foes"></b></span>
+        </div>
+        <div class="pz-btns">
+          <button id="pz-undo" class="rbtn" aria-label="한 수 되돌리기"></button>
+          <button id="pz-retry" class="rbtn" aria-label="처음부터 다시"></button>
+          <button id="pz-pause" class="rbtn" aria-label="일시정지"></button>
+        </div>
+      </header>
+      <div id="pz-stage" class="pz-stage">
+        <div id="pz-field" class="pz-field" aria-label="퍼즐 전장">
+          <canvas id="pz-ground" class="scene"></canvas>
+          <div id="pz-units"></div>
+          <div id="pz-banner" class="pz-banner"></div>
+        </div>
+      </div>
+      <canvas id="pz-fx" class="fx"></canvas>
+    </section>
+
     <!-- 4. 두루마리 창 -->
     <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="sheet" id="sheet">
@@ -137,6 +160,9 @@
   <script src="icons.js"></script>
   <script src="fx.js"></script>
   <script src="rank.js"></script>
+  <script src="puzzle-core.js"></script>
+  <script src="puzzle-levels.js"></script>
+  <script src="puzzle.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
