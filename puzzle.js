@@ -61,7 +61,7 @@ function drawFoe(f) {
   let node = foeNodes.get(f.id);
   if (!node) {
     node = el('div', 'pz-foe' + (f.wall ? ' wall' : '')); node.dataset.max = f.max; foeNodes.set(f.id, node); put(node, f.c, ey(f.r)); $('pz-units').append(node);
-    node.innerHTML = f.wall ? '<div class="pic"></div>' : `<div class="hearts"></div><div class="pic"><img src="${H.ART.body[foeSkin(f)[0]]}" alt="${foeSkin(f)[1]}" draggable="false"></div>`;
+    node.innerHTML = f.wall ? '<div class="pic"></div>' : `<div class="hearts"></div><div class="pic"><img src="${window.PLFoes[foeSkin(f)[0]] || H.ART.body[foeSkin(f)[0]]}" alt="${foeSkin(f)[1]}" draggable="false"></div>`;
     node.dataset.hp = '';
   }
   if (node.dataset.hp !== String(f.hp)) { node.dataset.hp = f.hp; if (f.wall) node.firstChild.innerHTML = iceBlock(f.hp, f.max); else node.firstChild.innerHTML = heart.repeat(f.hp); }
