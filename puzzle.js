@@ -6,18 +6,10 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* 병사: 병종마다 색, 투구, 무기가 모두 다름 */
+/* 병사: 멜리스 대륙 전신 그림을 다듬은 soldiers.js */
 const O = `stroke="${K}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
-const face = `<circle cx="32" cy="30" r="15" fill="#ffd9ae" ${O}/><circle cx="26.500" cy="32" r="2.600" fill="${K}"/><circle cx="37.500" cy="32" r="2.600" fill="${K}"/><path d="M29 38q3 2.500 6 0" fill="none" ${O}/>`;
-const body = (c) => `<ellipse cx="32" cy="60" rx="17" ry="4" fill="rgba(0,0,0,.25)"/><path d="M25 52v7h6v-6M39 52v7h-6v-6" fill="#5a3a22" ${O}/><path d="M20 55q0-16 12-16t12 16z" fill="${c}" ${O}/>`;
-const SOLDIER = [
-  /* 보병: 주황 둥근 투구와 칼 */ body('#e8782c') + face + `<path d="M15 28q0-21 17-21t17 21q-8-6-17-6t-17 6z" fill="#f59a3c" ${O}/><path d="M29 3h6v8h-6z" fill="#ffd04a" ${O}/><path d="M50 16l5 4v24h-9V22z" fill="#eef0ee" ${O}/><path d="M43 43h15v5H43z" fill="#ffcf5c" ${O}/>`,
-  /* 기사: 파란 통투구와 방패 */ body('#2f73d0') + face + `<path d="M15 34V22q0-16 17-16t17 16v12l-6-3V24H21v7z" fill="#4b93ee" ${O}/><path d="M32 6q10-8 16-2-8 0-10 6z" fill="#e23c30" ${O}/><path d="M4 36l12-4 12 4q0 17-12 23Q4 53 4 36z" fill="#1c4f9e" ${O}/><path d="M16 37v17M9 43h14" stroke="#fff6dc" stroke-width="3.500"/>`,
-  /* 궁수: 초록 두건과 활 */ body('#3aa65a') + face + `<path d="M13 40q-4-34 19-36 23 2 19 36l-6-10q-1-12-13-12t-13 12z" fill="#2f8a4a" ${O}/><path d="M38 6l14-4-6 12z" fill="#74d287" ${O}/><path d="M50 22q16 16 0 32" fill="none" stroke="#8a4d22" stroke-width="4" stroke-linecap="round"/><path d="M50 22v32" stroke="#fff6dc" stroke-width="1.800"/><path d="M38 38h22" stroke="${K}" stroke-width="3"/><path d="M63 38l-7-4v8z" fill="#fff" ${O}/>`,
-  /* 마도사: 보라 고깔과 지팡이 */ body('#7d43d1') + face + `<path d="M11 25q21-9 42 0l-9 1Q40 4 24 1q3 9-3 24z" fill="#8f57e0" ${O}/><path d="M31 9l2.500 5 5.500.5-4 3.500 1 5.500-5-3-5 3 1-5.500-4-3.500 5.500-.5z" fill="#ffe066"/><path d="M52 24v36" stroke="#8a4d22" stroke-width="4.500" stroke-linecap="round"/><circle cx="52" cy="19" r="7" fill="#7fe4ff" ${O}/>`,
-  /* 광전사: 붉은 뿔투구와 도끼 */ body('#c9332c') + face + `<path d="M17 26q2-16 15-16t15 16q-15-7-30 0z" fill="#a52a22" ${O}/><path d="M18 18Q4 17 5 3q6 9 17 7zM46 18q14-1 13-15-6 9-17 7z" fill="#f2ead6" ${O}/><path d="M22 41q10 14 20 0l-3 12-7 5-7-5z" fill="#c4571f" ${O}/><path d="M53 24v35" stroke="#7a451f" stroke-width="4.500" stroke-linecap="round"/><path d="M53 24q12-6 11 9-5 8-11 1z" fill="#d3d8da" ${O}/>`
-].map((p) => `<svg viewBox="0 0 66 66" aria-hidden="true">${p}</svg>`);
 const NAMES = ['보병', '기사', '궁수', '마도사', '광전사'], FXKIND = ['infantry', 'knight', 'archer', 'mage', 'berserk'];
+const SOLDIER = FXKIND.map((k, i) => `<img src="${window.PLSoldiers[k]}" alt="${NAMES[i]}" draggable="false">`);
 const heart = `<svg viewBox="0 0 24 22"><path d="M12 20C3 14 1 10 1 6.5 1 3.5 3.4 1 6.4 1c2.4 0 4.4 1.4 5.6 3.4C13.2 2.400 15.200 1 17.600 1 20.600 1 23 3.500 23 6.500 23 10 21 14 12 20z" fill="#ff4d5a" stroke="${K}" stroke-width="2"/></svg>`;
 const iceBlock = (hp, max) => `<svg viewBox="0 0 64 64"><path d="M6 14l10-9h36l6 9v38l-8 8H14l-8-8z" fill="#8fd8f0" ${O}/><path d="M12 15l7-5h28l5 6-6 5H17z" fill="#dff8ff"/><path d="M13 24v26l5 5V28z" fill="#c4effb"/>${hp < max ? `<path d="M34 6l-6 18 10 8-8 14 5 13M28 24l-14 6M38 32l18-4" fill="none" stroke="#fff" stroke-width="2.600"/>` : ''}</svg>`;
 
