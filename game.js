@@ -557,8 +557,10 @@
     state.time += TICK / 1000; state.bossTick++; state.burnTick++; let hurt = false;
     const boss = state.enemies.find((e) => e.isBoss && e.hp > 0);
     if (boss && state.bossTick % 44 === 0 && !state.busy) {
-      state.weakCol = 1 + Math.floor(state.rng() * 4); const r = Math.floor(state.rng() * ROWS), c = Math.floor(state.rng() * COLS);
-      state.locked.add(`${r},${c}`); if (state.selected && state.selected.r === r && state.selected.c === c) state.selected = null; marks(); lanes(); pose(boss, "_c", 800); A.freeze(); const b = cellPos(r, c); FX.burst(b.x, b.y, "ice", 16); banner("한 칸이 얼었습니다. 옆에서 맞추면 녹습니다");
+      state.weakCol = 1 + Math.floor(state.rng() * 4); // 얼려도 둘 수 있는 곳이 남는 칸만, 한꺼번에 8칸까지
+      let spot = null; for (let k = 0; k < 16 && !spot && state.locked.size < 8; k++) { const r = Math.floor(state.rng() * ROWS), c = Math.floor(state.rng() * COLS), key = `${r},${c}`; if (held(r, c)) continue; state.locked.add(key); if (findHint()) spot = { r, c }; else state.locked.delete(key); }
+      if (spot) { const { r, c } = spot, b = cellPos(r, c); if (state.selected && state.selected.r === r && state.selected.c === c) state.selected = null; if (state.hint) state.hint = null; pose(boss, "_c", 800); A.freeze(); FX.burst(b.x, b.y, "ice", 16); banner("한 칸이 얼었습니다. 옆에서 맞추면 녹습니다"); restHint(); }
+      marks(); lanes();
     }
     if (state.burnTick % 8 === 0) state.enemies.forEach((e) => { if (e.status === "burn" && e.hp > 0) { const d = Math.max(5, Math.round(e.maxHp * 0.06)); e.hp -= d; pop(e, `-${d}`, "bad"); const p = at(e); FX.rise(p.x, p.y, "fire", 5); } });
     state.enemies.forEach((e) => {
@@ -690,7 +692,7 @@
   function findHint() {
     const B = state.board; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { if (held(r, c)) continue; for (const [u, v] of [[r, c + 1], [r + 1, c]]) { if (u >= ROWS || v >= COLS || held(u, v)) continue; const t = B[r][c]; B[r][c] = B[u][v]; B[u][v] = t; const ok = findRuns().length > 0; B[u][v] = B[r][c]; B[r][c] = t; if (ok) return new Set([`${r},${c}`, `${u},${v}`]); } } return null;
   }
-  function showHint() { if (state.over) return; const s = state.mode === "lesson" && LESSON[state.lesson].swap; state.hint = state.mode === "lesson" ? (s ? new Set([`${s[0]},${s[1]}`, `${s[2]},${s[3]}`]) : null) : findHint(); marks(); }
+  function showHint() { if (state.over) return; const s = state.mode === "lesson" && LESSON[state.lesson].swap; state.hint = state.mode === "lesson" ? (s ? new Set([`${s[0]},${s[1]}`, `${s[2]},${s[3]}`]) : null) : findHint(); if (!state.hint && state.mode !== "lesson" && !state.busy) rebuild(); marks(); }
   function restHint() { if (state.mode === "lesson") return showHint(); clearTimeout(state.hintTimer); if (state.hint) { state.hint = null; marks(); } const id = state.battle; state.hintTimer = setTimeout(() => { if (id !== state.battle || state.over) return; if (state.busy || state.paused || modalOpen()) return restHint(); showHint(); }, 5000); }
   function findRuns() {
     const runs = [], B = state.board;
@@ -746,7 +748,7 @@
       const r = state.wind, B = state.board[r], C = state.cells[r], last = C[COLS - 1]; B.unshift(B.pop()); C.unshift(C.pop()); A.step(); banner("모래바람");
       const shift = (set) => new Set([...set].map((k) => { const [q, c] = k.split(",").map(Number); return q === r ? `${q},${(c + 1) % COLS}` : k; })); state.locked = shift(state.locked); state.fire = shift(state.fire);
       last.style.transition = "none"; place(last, r, -1); void last.offsetWidth; last.style.transition = ""; C.forEach((n, c) => place(n, r, c)); marks();
-      await wait(260); if (id !== state.battle || state.over) return; const runs = findRuns(); if (runs.length) { state.combo = 1; await cascade(runs, id); } else if (!findHint()) { initBoard(); await wait(400); }
+      await wait(260); if (id !== state.battle || state.over) return; const runs = findRuns(); if (runs.length) { state.combo = 1; await cascade(runs, id); } else if (!findHint()) { rebuild(); await wait(400); }
     }
     if (theAct().id === 5) {
       const spots = []; if (state.fire.size && !state.doused && state.fire.size < 6) state.fire.forEach((k) => { const [r, c] = k.split(",").map(Number); [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([u, v]) => { if (u >= 0 && v >= 0 && u < ROWS && v < COLS && !held(u, v)) spots.push([u, v, "불이 번졌습니다"]); }); });
@@ -755,6 +757,7 @@
     }
     marks();
   }
+  function rebuild() { state.locked.clear(); state.fire.clear(); state.selected = state.cursor = null; banner("맞출 곳이 없어 병력을 다시 세웁니다"); initBoard(); }
   async function cascade(runs, id) {
     while (runs.length) {
       const hit = new Set(); let cross = false, ice = false;
@@ -774,7 +777,7 @@
       await wait(250); if (id !== state.battle) return; A.land(); state.cells.flat().forEach((n) => n.classList.remove("drop")); marks();
       runs = findRuns(); if (state.over) runs = []; if (runs.length) state.combo++;
     }
-    if (!state.over && state.mode !== "lesson" && !findHint()) { state.locked.clear(); state.fire.clear(); banner("맞출 곳이 없어 병력을 다시 세웁니다"); initBoard(); await wait(500); }
+    if (!state.over && state.mode !== "lesson" && !findHint()) { rebuild(); await wait(500); }
   }
   function attack(run) {
     const u = UNITS[run.type], lv = 1 + ((meta.unitLv[run.type] || 1) - 1) * 0.1, four = run.len === 4, five = run.len >= 5;
