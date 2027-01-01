@@ -97,10 +97,9 @@ window.PLIcons = (function () {
     compass: `<circle cx="24" cy="24" r="20" fill="#f2e2b8" ${o}/><path d="M24 7l5 17-5 17-5-17z" fill="#1d4b5c" ${t}/><path d="M24 7l5 17H19z" fill="#d43a37" ${t}/>`
   };
 
-  const crestURL = {};
-  Object.keys(crest).forEach((k) => {
-    crestURL[k] = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128">${crest[k]}</svg>`);
-  });
+  // 병종 그림은 병사 얼굴 칸. 그림이 없을 때만 위의 문양을 씀
+  const faces = window.PLSoldierTiles || {}, crestURL = {};
+  Object.keys(crest).forEach((k) => { crestURL[k] = faces[k] || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128">${crest[k]}</svg>`); });
 
   return {
     ui: (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${ui[n] || ""}</svg>`,

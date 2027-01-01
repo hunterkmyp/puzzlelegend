@@ -400,3 +400,4 @@ button.card { box-shadow: 0 3px 0 #a9732a, 0 3px 0 2px var(--ink); margin-bottom
 .sheet-body:not(.grid):not(.trio) { grid-template-columns: minmax(0, 1fr); } .sheet-body > .seed input { width: 100%; }
 .lesson .btn.btn-flat { color: #f4efdf; background: #2b3f4a; }
 .board.guide .tile:not(.hint) { opacity: .38; } .board.guide .tile.hint { z-index: 3; } .board.guide .tile.hint::after { content: ""; position: absolute; inset: 3%; border: 3px solid #fff3b0; border-radius: 12px; }
+.tile .crest { width: calc(var(--cell) * .93); height: calc(var(--cell) * .93); }
