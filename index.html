@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:; connect-src 'self' data: blob: https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="theme-color" content="#1b2a33" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -99,6 +101,7 @@
           <div id="enemies-layer"></div>
           <div id="pop-layer"></div>
         </div>
+        <div id="lesson" class="lesson hidden" role="status"><p></p><button class="btn btn-flat">건너뛰기</button></div>
         <div id="combo" class="combo"></div>
         <div id="banners"></div>
         <div id="danger" class="danger"></div>
@@ -134,6 +137,7 @@
         <div id="pz-field" class="pz-field" aria-label="퍼즐 전장">
           <canvas id="pz-ground" class="scene"></canvas>
           <div id="pz-units"></div>
+          <div id="pz-wind" class="pz-wind hidden"></div>
           <div id="pz-banner" class="pz-banner"></div>
         </div>
       </div>

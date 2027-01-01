@@ -1,0 +1,36 @@
+rules_version = '2';
+// 퍼즐 레전드 (puzzlelegend-fbcf4) — 익명 로그인 순위: 순위판마다 한 브라우저에 기록 하나, 더 높은 점수로만, 30초에 한 번
+// 순서: Authentication 에서 익명 로그인 켜기 → rank.js 의 KEY 채워 배포 → 이 규칙 게시
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rk/{board}/s/{uid} {
+      allow get: if true;
+      allow list: if request.query.limit <= 20;
+      allow create: if mine(uid) && okDoc(board, request.resource.data);
+      allow update: if mine(uid) && okDoc(board, request.resource.data)
+        && request.resource.data.s > resource.data.s && request.time > resource.data.t + duration.value(30, 's');
+      allow delete: if false;
+    }
+    function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+    // t 올린 시각(서버가 적음)
+    function okDoc(board, d) {
+      return d.keys().hasOnly(['n', 's', 't']) && d.keys().hasAll(['n', 's', 't']) && d.t == request.time && okName(d.n) && okScore(board, d.s);
+    }
+
+    // n 닉네임(1~12자, 꺾쇠·따옴표 금지) · s 점수
+    function okName(n) { return n is string && n.size() >= 1 && n.size() <= 12 && n.matches('^[^<>&"]+$'); }
+    // 원정 = 장×1000 + 줄×100 + 성벽, 방어전 = 막아 낸 단계×1000 + 별(단계마다 3개까지), 퍼즐 = 별 합계
+    function okScore(board, s) {
+      return s is int && s >= 1
+        && ((board in ['run', 'runE', 'runH'] && s <= 9999)
+          || (board in ['def', 'defE', 'defH'] && s >= 1000 && s <= 50150 && s % 1000 <= 3 * (s / 1000))
+          || (board == 'pz' && s <= 300)
+          || (board.matches('^day[0-9]{6}$') && s <= 9999 && okDay(board)));
+    }
+    // 오늘의 원정: 서버 시각으로 오늘 앞뒤 하루만 (나라마다 날짜가 다른 만큼의 여유)
+    function okDay(board) {
+      let d = timestamp.date(2000 + int(board[3:5]), int(board[5:7]), int(board[7:9]));
+      return request.time >= d - duration.value(1, 'd') && request.time < d + duration.value(2, 'd');
+    }
+  }
+}

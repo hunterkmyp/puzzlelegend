@@ -1,6 +1,7 @@
 /* puzzle.js — 진형 퍼즐 화면 (100판). 규칙은 puzzle-core.js, 판 자료는 puzzle-levels.js */
 window.PLPuzzle = (function () {
 'use strict';
+/* 지대 특징: 협곡은 모래바람(3수마다 한 줄이 밀림), 얼음은 얼어붙은 병사, 용암은 번지는 불 */
 const C = window.PLCore, LV = window.PLLevels, K = '#1c1410';
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
@@ -12,6 +13,14 @@ const NAMES = ['보병', '기사', '궁수', '마도사', '광전사'], FXKIND =
 const SOLDIER = FXKIND.map((k, i) => `<img src="${window.PLSoldiers[k]}" alt="${NAMES[i]}" draggable="false">`);
 const heart = `<svg viewBox="0 0 24 22"><path d="M12 20C3 14 1 10 1 6.5 1 3.5 3.4 1 6.4 1c2.4 0 4.4 1.4 5.6 3.4C13.2 2.400 15.200 1 17.600 1 20.600 1 23 3.500 23 6.500 23 10 21 14 12 20z" fill="#ff4d5a" stroke="${K}" stroke-width="2"/></svg>`;
 const iceBlock = (hp, max) => `<svg viewBox="0 0 64 64"><path d="M6 14l10-9h36l6 9v38l-8 8H14l-8-8z" fill="#8fd8f0" ${O}/><path d="M12 15l7-5h28l5 6-6 5H17z" fill="#dff8ff"/><path d="M13 24v26l5 5V28z" fill="#c4effb"/>${hp < max ? `<path d="M34 6l-6 18 10 8-8 14 5 13M28 24l-14 6M38 32l18-4" fill="none" stroke="#fff" stroke-width="2.600"/>` : ''}</svg>`;
+const crack = `<path d="M34 8l-6 17 10 8-8 13 5 12M28 25l-13 6M38 33l17-4" fill="none" stroke="${K}" stroke-width="2.6" stroke-linecap="round"/>`;
+const WALLS = [
+  (hp, max) => `<svg viewBox="0 0 64 64">${[8, 24, 40].map((x) => `<path d="M${x} 58V16l8-10 8 10v42z" fill="#a9713c" ${O}/><path d="M${x + 5} 20v30" stroke="#7d4f27" stroke-width="2.4"/>`).join('')}<path d="M4 26h56v8H4zM4 44h56v8H4z" fill="#8a5a2e" ${O}/>${hp < max ? crack : ''}</svg>`,
+  (hp, max) => `<svg viewBox="0 0 64 64"><path d="M5 58L9 30 20 10l18-5 17 14 4 39z" fill="#c8683f" ${O}/><path d="M20 10l8 20 27-11M28 30L22 58M9 30l19 0" fill="none" stroke="#8c3a28" stroke-width="3"/><path d="M22 13l14-5 6 5-14 8z" fill="#e8946a"/>${hp < max ? crack : ''}</svg>`,
+  iceBlock,
+  (hp, max) => `<svg viewBox="0 0 64 64"><path d="M6 58L10 24 26 6l20 4 12 24v24z" fill="#3b3348" ${O}/><path d="M26 6l4 24 28 4M30 30L24 58M10 24l20 6" fill="none" stroke="#6d5f88" stroke-width="2.6"/><path d="M27 10l16 3-10 12z" fill="#8f80ae"/><path d="M14 52l8-10 8 9 9-12 10 13" fill="none" stroke="#ff8a2a" stroke-width="3"/>${hp < max ? crack.replace(K, '#ffb13d') : ''}</svg>`
+];
+const wallPic = (hp, max) => WALLS[THEMES.indexOf(themeOf(n))](hp, max);
 
 const THEMES = [
   { name: '꽃 들판', act: 0, skin: 0, bgm: 'act1', ground: ['#a9c66a', '#8fb254'], patch: '#c2d884', tuft: '#5f8a34', deco: ['#b388e8', '#fff2a8', '#ffffff'], rock: '#9aa3a8' },
@@ -40,7 +49,7 @@ let H, n = 0, level = null, st = null, history = [], undos = 3, busy = false, ov
 const active = () => $('screen-puzzle').classList.contains('active');
 const blocked = () => busy || over || !$('modal').classList.contains('hidden');
 const prog = () => H.meta.pz;
-const count = () => Object.keys(prog()).length;
+const count = () => Object.keys(prog()).length, stars = () => Object.values(prog()).reduce((a, b) => a + b, 0);
 const unlocked = () => Math.min(LV.length, Math.max(0, ...Object.keys(prog()).map(Number)) + 1);
 
 /* 화면 좌표: 세로는 "칸 높이" 단위, 전체 9.6칸 */
@@ -64,7 +73,7 @@ function drawFoe(f) {
     node.innerHTML = f.wall ? '<div class="pic"></div>' : `<div class="hearts"></div><div class="pic"><img src="${H.ART.body[foeSkin(f)[0]]}" alt="${foeSkin(f)[1]}" draggable="false"></div>`;
     node.dataset.hp = '';
   }
-  if (node.dataset.hp !== String(f.hp)) { node.dataset.hp = f.hp; if (f.wall) node.firstChild.innerHTML = iceBlock(f.hp, f.max); else node.firstChild.innerHTML = heart.repeat(f.hp); }
+  if (node.dataset.hp !== String(f.hp)) { node.dataset.hp = f.hp; if (f.wall) node.firstChild.innerHTML = wallPic(f.hp, f.max); else node.firstChild.innerHTML = heart.repeat(f.hp); }
 }
 function soldier(t, r, c) { const node = el('div', 'pz-man', SOLDIER[t]); put(node, c, sy(r)); node.style.zIndex = 20 + r; $('pz-units').append(node); return node; }
 function build() {
@@ -72,17 +81,18 @@ function build() {
   cells = st.board.map((row, r) => row.map((t, c) => soldier(t, r, c))); marks();
 }
 function marks() {
-  cells.forEach((row, r) => row.forEach((node, c) => { const i = r * 6 + c; node.classList.toggle('ice', st.ice.includes(i)); node.classList.toggle('sel', !!sel && sel[0] === r && sel[1] === c); node.classList.toggle('cur', !!cur && cur[0] === r && cur[1] === c); node.classList.toggle('hint', !!hintMove && ((hintMove[0] === r && hintMove[1] === c) || (hintMove[2] === r && hintMove[3] === c))); }));
+  cells.forEach((row, r) => row.forEach((node, c) => { const i = r * 6 + c; node.classList.toggle('ice', st.ice.includes(i)); node.classList.toggle('fire', st.fire.includes(i)); node.classList.toggle('sel', !!sel && sel[0] === r && sel[1] === c); node.classList.toggle('cur', !!cur && cur[0] === r && cur[1] === c); node.classList.toggle('hint', !!hintMove && ((hintMove[0] === r && hintMove[1] === c) || (hintMove[2] === r && hintMove[3] === c))); }));
 }
 function hud() {
   $('pz-num').textContent = n; $('pz-moves').textContent = st.moves; $('pz-moves').parentNode.classList.toggle('low', st.moves <= 2);
   const foes = st.foes.filter((f) => !f.wall).length; $('pz-foes').textContent = foes;
+  const w = $('pz-wind'); w.classList.toggle('hidden', st.wind < 0); if (st.wind >= 0) { const left = 3 - (st.turn % 3); w.style.top = pctY(sy(st.wind)) + '%'; w.classList.toggle('soon', left === 1); w.innerHTML = `<svg viewBox="0 0 30 20" aria-hidden="true"><path d="M2 6h18q5 0 5-3M2 11h24M2 16h16q5 0 5 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><b>${left}</b>`; w.setAttribute('aria-label', `모래바람까지 ${left}수`); }
   $('pz-undo').disabled = !history.length || !undos || over; $('pz-undo').querySelector('small').textContent = undos;
 }
 function idle() { clearTimeout(hintT); const id = token; hintT = setTimeout(() => { if (id !== token || over) return; if (blocked()) return idle(); showHint(); }, 9000); }
 function showHint() {
   if (over || busy) return; let best = null, score = -1;
-  for (const m of C.moves(st)) { const s = C.clone(st), res = C.play(s, m); const v = res.steps.reduce((a, x) => a + x.hits.reduce((b, h) => b + h.d, 0) + x.thaw.length * 0.5, 0); if (v > score) { score = v; best = m; } }
+  for (const m of C.moves(st)) { const s = C.clone(st), res = C.play(s, m); const v = res.steps.filter((x) => x.hits).reduce((a, x) => a + x.hits.reduce((b, h) => b + h.d, 0) + x.thaw.length * 0.5 + x.out.length * 0.8, 0); if (v > score) { score = v; best = m; } }
   hintMove = best; marks();
 }
 
@@ -90,7 +100,7 @@ function start(num) {
   n = num; level = LV[n - 1]; st = C.create(level); history = []; undos = 3; busy = false; over = false; token++; sel = cur = hintMove = null;
   H.showScreen('puzzle'); H.A.startBGM(themeOf(n).bgm); $('pz-banner').replaceChildren(); build(); hud(); fit(); H.FX.clear(); idle();
   $('pz-place').textContent = themeOf(n).name;
-  const tips = { 1: '이웃한 병사를 밀어 바꿔 셋을 이으면 그 열의 맨 앞 적을 칩니다. 하트가 모두 없어지면 쓰러집니다.', 3: '가로로 맞추면 맞춘 열마다 1씩, 세로로 맞추면 한 열에 2의 피해를 줍니다. 남은 피해는 뒤의 적에게 넘어갑니다.', 15: '얼음벽은 뒤의 적을 막습니다. 먼저 깨뜨려야 합니다.', 36: '얼어붙은 병사는 움직일 수 없습니다. 바로 옆에서 맞추면 녹습니다.' };
+  const firstIce = LV.findIndex((l) => l[3].length) + 1, tips = { 1: '이웃한 병사를 밀어 바꿔 셋을 이으면 그 열의 맨 앞 적을 칩니다. 하트가 모두 없어지면 쓰러집니다.', 3: '가로로 맞추면 맞춘 열마다 1씩, 세로로 맞추면 한 열에 2의 피해를 줍니다. 남은 피해는 뒤의 적에게 넘어갑니다.', 15: '울타리는 뒤의 적을 막습니다. 먼저 부숴야 합니다.', [firstIce]: '얼어붙은 병사는 움직일 수 없습니다. 바로 옆에서 맞추면 녹습니다.', 26: '모래바람이 붑니다. 세 번 움직일 때마다 표시된 줄의 병사들이 오른쪽으로 한 칸씩 밀립니다. 숫자는 바람까지 남은 수입니다.', 76: '불붙은 병사는 움직일 수 없습니다. 바로 옆에서 맞추면 꺼지지만, 한 수 동안 하나도 끄지 못하면 옆으로 번집니다.' };
   if (tips[n] && !prog()[n]) H.openModal({ title: `${n}번째 판`, desc: tips[n], actions: [{ label: '시작', cls: 'btn-gold' }] });
 }
 
@@ -101,19 +111,25 @@ async function act(m) {
   const swapNodes = () => { const x = cells[a][b], y = cells[c][d]; cells[a][b] = y; cells[c][d] = x; put(y, b, sy(a)); put(x, d, sy(c)); y.style.zIndex = 20 + a; x.style.zIndex = 20 + c; };
   if (!res) { busy = true; marks(); swapNodes(); H.A.swap(); await wait(150); if (id !== token) return; swapNodes(); H.A.invalid(); await wait(150); if (id !== token) return; busy = false; idle(); return; }
   busy = true; history.push(before); marks(); swapNodes(); H.A.swap(); hud(); await wait(160); if (id !== token) return;
+  let chain = 0;
   for (let k = 0; k < res.steps.length; k++) {
     const step = res.steps[k];
+    if (step.spread != null) { const p = center(step.spread % 6, sy(Math.floor(step.spread / 6))); H.FX.burst(p.x, p.y, 'fire', 20); H.A.react('boom'); cells[Math.floor(step.spread / 6)][step.spread % 6].classList.add('fire'); banner('불이 번졌습니다'); await wait(260); if (id !== token) return; continue; }
+    if (step.wind != null) { /* 한 줄이 오른쪽으로 밀리고, 끝 병사는 왼쪽에서 다시 나타남 */
+      H.A.step(); banner('모래바람'); const row = cells[step.wind], last = row.pop(); row.unshift(last); last.style.transition = 'none'; put(last, -1, sy(step.wind)); void last.offsetWidth; last.style.transition = ''; row.forEach((x, c) => put(x, c, sy(step.wind))); await wait(300); if (id !== token) return; continue;
+    }
     step.gone.forEach((i) => cells[Math.floor(i / 6)][i % 6].classList.add('go'));
     if (step.hits.length) H.A.match(FXKIND[step.hits[0].t], Math.min(5, 3 + Math.floor(step.gone.length / 4)), k + 1);
     /* 공격이 날아감 */
     step.hits.forEach((h, j) => { const node = foeNodes.get(h.id); if (!node) return; const row = parseFloat(node.style.top) / 100 * 9.6, to = center(h.col, row), from = center(h.col, sy(0)); H.FX.shoot(from.x, from.y, to.x, to.y, null, FXKIND[h.t], 18, 190, j * 25, () => H.FX.burst(to.x, to.y, FXKIND[h.t], 10)); });
     step.thaw.forEach((i) => { const p = center(i % 6, sy(Math.floor(i / 6))); H.FX.burst(p.x, p.y, 'ice', 16); });
     if (step.thaw.length) H.A.iceBreak();
+    step.out.forEach((i) => { const p = center(i % 6, sy(Math.floor(i / 6))); H.FX.burst(p.x, p.y, 'enemy', 14); });
     await wait(230); if (id !== token) return;
     let dmg = false;
-    step.hits.forEach((h) => { const node = foeNodes.get(h.id); if (!node) return; dmg = true; node.dataset.hp = h.left; const box = node.firstChild; if (node.classList.contains('wall')) box.innerHTML = iceBlock(h.left, +node.dataset.max); else box.innerHTML = heart.repeat(h.left); node.classList.remove('hit'); void node.offsetWidth; node.classList.add('hit'); if (h.left <= 0) { foeNodes.delete(h.id); node.classList.add('dead'); if (node.classList.contains('wall')) H.A.iceBreak(); else H.A.down(); setTimeout(() => node.remove(), 320); } });
+    step.hits.forEach((h) => { const node = foeNodes.get(h.id); if (!node) return; dmg = true; node.dataset.hp = h.left; const box = node.firstChild; if (node.classList.contains('wall')) box.innerHTML = wallPic(h.left, +node.dataset.max); else box.innerHTML = heart.repeat(h.left); node.classList.remove('hit'); void node.offsetWidth; node.classList.add('hit'); if (h.left <= 0) { foeNodes.delete(h.id); node.classList.add('dead'); if (node.classList.contains('wall')) H.A.iceBreak(); else H.A.down(); setTimeout(() => node.remove(), 320); } });
     if (dmg) H.A.hit('melee', k > 0);
-    if (k > 0) banner(`${k + 1}연쇄`);
+    chain++; if (chain > 1) banner(`${chain}연쇄`);
     /* 빈자리 채우기 */
     const moved = [];
     for (let col = 0; col < 6; col++) {
@@ -122,7 +138,7 @@ async function act(m) {
       falls.forEach((f) => { const node = f.from < C.ROWS ? old[f.from] : soldier(step.board[f.r][col], f.from, col); cells[f.r][col] = node; moved.push([node, f.r, col]); });
     }
     void $('pz-units').offsetWidth; moved.forEach(([node, r, col]) => { put(node, col, sy(r)); node.style.zIndex = 20 + r; });
-    step.thaw.forEach((i) => cells[Math.floor(i / 6)][i % 6].classList.remove('ice'));
+    step.thaw.forEach((i) => cells[Math.floor(i / 6)][i % 6].classList.remove('ice')); step.out.forEach((i) => cells[Math.floor(i / 6)][i % 6].classList.remove('fire'));
     await wait(220); if (id !== token) return;
   }
   if (res.mixed) { banner('맞출 곳이 없어 병사들이 자리를 바꿉니다'); cells.flat().forEach((x) => x.remove()); cells = st.board.map((row, r) => row.map((t, col) => soldier(t, r, col))); }
@@ -134,9 +150,9 @@ async function act(m) {
 function banner(text) { const b = $('pz-banner'); const node = el('span', '', text); b.replaceChildren(node); setTimeout(() => node.remove(), 1200); }
 function win() {
   over = true; clearTimeout(hintT); hud();
-  const par = level[5], stars = st.moves >= level[4] - par - 1 ? 3 : st.moves >= 1 ? 2 : 1, first = !prog()[n];
-  prog()[n] = Math.max(stars, prog()[n] || 0); const gold = first ? 10 : 0; H.meta.metaGold += gold; H.saveMeta();
-  const id = token; setTimeout(() => { if (id !== token) return; H.A.win(); H.openModal({ title: n === LV.length ? '100판을 모두 풀었습니다' : `${n}번째 판 성공`, desc: `남은 이동 ${st.moves}번${gold ? `, 보관 골드 +${gold}` : ''}`, body: [el('div', 'pz-stars', [1, 2, 3].map((i) => `<i class="${i <= stars ? 'on' : ''}">★</i>`).join(''))], actions: [{ label: '판 고르기', go: () => open(n) }, { label: '다시 하기', go: () => start(n) }, ...(n < LV.length ? [{ label: '다음 판', cls: 'btn-gold', go: () => start(n + 1) }] : [])] }); }, 450);
+  const par = level[5], got = st.moves >= level[4] - par - 1 ? 3 : st.moves >= 1 ? 2 : 1, first = !prog()[n];
+  prog()[n] = Math.max(got, prog()[n] || 0); const gold = first ? 10 : 0; H.meta.metaGold += gold; H.saveMeta();
+  const id = token; setTimeout(() => { if (id !== token) return; H.A.win(); H.openModal({ title: n === LV.length ? '100판을 모두 풀었습니다' : `${n}번째 판 성공`, desc: `남은 이동 ${st.moves}번${gold ? `, 보관 골드 +${gold}` : ''}`, body: [el('div', 'pz-stars', [1, 2, 3].map((i) => `<i class="${i <= got ? 'on' : ''}">★</i>`).join(''))], actions: [{ label: '판 고르기', go: () => open(n) }, { label: '다시 하기', go: () => start(n) }, ...(n < LV.length ? [{ label: '다음 판', cls: 'btn-gold', go: () => start(n + 1) }] : [])] }); }, 450);
 }
 function lose() {
   over = true; clearTimeout(hintT); hud(); H.A.lose();
@@ -157,7 +173,8 @@ function open(focus) {
   const show = (tab, keep) => {
     const tabs = el('div', 'slots pz-tabs'); THEMES.forEach((t, i) => { const b = el('button', 'slot' + (i === tab ? ' sel' : ''), `${t.name}<small>${i * 25 + 1}~${i * 25 + 25}</small>`); b.onclick = () => { H.A.select(); show(i, true); }; tabs.append(b); });
     const grid = el('div', 'pz-grid'); for (let i = tab * 25 + 1; i <= tab * 25 + 25; i++) { const s = prog()[i], ok = i <= top || s; const b = el('button', 'pz-lv' + (ok ? '' : ' lock') + (i === top && !s ? ' next' : ''), ok ? `<b>${i}</b><span>${s ? '★'.repeat(s) : ''}</span>` : H.I.ui('lock')); b.setAttribute('aria-label', ok ? `${i}번째 판` : `${i}번째 판, 잠김`); b.onclick = () => { if (!ok) return H.A.invalid(); H.closeModal(); start(i); }; grid.append(b); }
-    H.openModal({ keep, title: '전술 퍼즐', desc: `${count()} / ${LV.length} 풀이. 정해진 횟수 안에 적을 모두 쓰러뜨리세요.`, body: [tabs, grid], wide: true, x: () => leave(() => H.showScreen('title')) });
+    const rankBtn = document.createElement('button'); rankBtn.className = 'btn btn-stone'; rankBtn.textContent = '별 순위 보기'; rankBtn.onclick = () => leave(() => { H.closeModal(); H.showScreen('title'); H.openRank('pz'); });
+    H.openModal({ keep, title: '전술 퍼즐', desc: `${count()} / ${LV.length} 풀이, 별 ${stars()}개. 정해진 횟수 안에 적을 모두 쓰러뜨리세요.`, body: [tabs, grid, rankBtn], wide: true, x: () => leave(() => H.showScreen('title')) });
   };
   token++; over = true; busy = false; clearTimeout(hintT); show(Math.floor((at - 1) / 25), false);
 }
@@ -169,7 +186,7 @@ function init(hooks) {
   H = hooks; const f = $('pz-field');
   $('pz-pause').innerHTML = H.I.ui('pause'); $('pz-retry').innerHTML = H.I.ui('retry'); $('pz-undo').innerHTML = `<span aria-hidden="true">↶</span><small></small>`;
   $('pz-pause').onclick = pause; $('pz-retry').onclick = () => { if (!busy) { H.A.ui(); start(n); } }; $('pz-undo').onclick = undo;
-  f.addEventListener('pointerdown', (ev) => { if (!ev.isPrimary || blocked()) return; const p = cellAt(ev); if (!p) return; cur = null; if (st.ice.includes(p[0] * 6 + p[1])) { H.A.invalid(); banner('얼어붙었습니다. 옆에서 맞추면 녹습니다'); return; } try { f.setPointerCapture(ev.pointerId); } catch {} drag = { p, x: ev.clientX, y: ev.clientY }; });
+  f.addEventListener('pointerdown', (ev) => { if (!ev.isPrimary || blocked()) return; const p = cellAt(ev); if (!p) return; cur = null; if (st.fire.includes(p[0] * 6 + p[1])) { H.A.invalid(); banner('불붙었습니다. 옆에서 맞추면 꺼집니다'); return; } if (st.ice.includes(p[0] * 6 + p[1])) { H.A.invalid(); banner('얼어붙었습니다. 옆에서 맞추면 녹습니다'); return; } try { f.setPointerCapture(ev.pointerId); } catch {} drag = { p, x: ev.clientX, y: ev.clientY }; });
   f.addEventListener('pointermove', (ev) => { if (!drag || !ev.isPrimary || blocked()) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.hypot(dx, dy) < (f.clientWidth / 6) * 0.32) return; const [r, c] = drag.p; drag = null; let u = r, v = c; if (Math.abs(dx) > Math.abs(dy)) v += Math.sign(dx); else u += Math.sign(dy); if (u >= 0 && u < C.ROWS && v >= 0 && v < 6) act([r, c, u, v]); });
   f.addEventListener('pointerup', () => { const d = drag; drag = null; if (!d || blocked()) return; const [r, c] = d.p; if (sel && Math.abs(sel[0] - r) + Math.abs(sel[1] - c) === 1) return act([sel[0], sel[1], r, c]); sel = sel && sel[0] === r && sel[1] === c ? null : [r, c]; H.A.select(); marks(); });
   f.addEventListener('pointercancel', () => { drag = null; });
@@ -182,5 +199,5 @@ function init(hooks) {
     else if ((k === ' ' || k === 'Enter') && cur && !blocked()) { ev.preventDefault(); sel = sel ? null : cur.slice(); marks(); }
   });
 }
-return { init, open, start, fit, count, total: LV.length, act, showHint, get state() { return st; }, get busy() { return busy; }, get over() { return over; } };
+return { init, open, start, fit, count, stars, total: LV.length, act, showHint, get state() { return st; }, get busy() { return busy; }, get over() { return over; } };
 })();

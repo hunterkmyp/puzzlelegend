@@ -9,7 +9,10 @@
   // 장별 난이도: 적의 체력과 걸음 속도에 곱하는 값
   const LEVEL = [{ hp: 1.1, speed: 1.35 }, { hp: 1.35, speed: 1.6 }, { hp: 1.6, speed: 1.8 }, { hp: 1.8, speed: 1.95 }, { hp: 2, speed: 2.1 }];
 
-  const Puzzle = window.PLPuzzle;
+  // 난이도: 적의 체력 · 걸음 · 공격에 곱하는 값. tag 는 순위판 이름 뒤에 붙는 글자
+  const DIFF = { e: { name: "쉬움", hp: 0.8, speed: 0.85, dmg: 0.8, tag: "E" }, n: { name: "보통", hp: 1, speed: 1, dmg: 1, tag: "" }, h: { name: "어려움", hp: 1.25, speed: 1.12, dmg: 1.2, tag: "H" } };
+
+  const Puzzle = window.PLPuzzle, Rank = window.PLRank;
   const { UNIT_TYPES, UNITS, ACTS, SKINS, HEROES, ENEMIES, WAVE_MODULES, RELICS } = window.PLData;
   const A = window.PLAudio, I = window.PLIcons, FX = window.PLFX, Scene = window.PLScene, ART = window.PLArt;
   const SAVE_KEY = "pl_melis_meta_v1", RUN_KEY = "pl_melis_run_v1", TUT_KEY = "pl_tut_done";
@@ -26,19 +29,31 @@
   const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
 
   // ===== 계속 남는 기록 =====
-  function loadMeta() {
-    let raw = {}; try { raw = JSON.parse(store.get(SAVE_KEY) || "{}") || {}; } catch {}
+  // 저장값은 사람이 고칠 수 있으므로 읽을 때마다 숫자 · 이름 · 모양을 모두 확인한다
+  const int = (v, lo, hi, d) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.floor(v))) : d);
+  const num = (v, lo, hi, d) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  const obj = (o) => (o && typeof o === "object" && !Array.isArray(o) ? o : {});
+  const pickMap = (o, key, val) => { const out = {}; Object.entries(obj(o)).forEach(([k, v]) => { const x = key(k) ? val(v) : null; if (x != null) out[k] = x; }); return out; };
+  function cleanMeta(raw) {
+    raw = obj(raw);
     const known = (a) => (Array.isArray(a) ? [...new Set(a.filter((x) => heroOf(x)))] : []);
-    const start = ["leon", "serafina", "voltz", "silvania", "nerissa"], sel = known(raw.selectedHeroIds), un = known(raw.unlockedHeroes);
+    const start = ["leon", "serafina", "voltz", "silvania", "nerissa"], sel = known(raw.selectedHeroIds), un = known(raw.unlockedHeroes), lv = obj(raw.unitLv), cl = obj(raw.cl);
+    const isBoard = (k) => /^((run|def)[EH]?|pz|day\d{6})$/.test(k), score = (v) => int(v, 1, 50150, null);
+    const stage = (o) => ({ max: int(o.max, 1, 50, 1), stars: pickMap(o.stars, (k) => /^([1-9]|[1-4]\d|50)$/.test(k), (v) => (["S", "A", "B"].includes(v) ? v : null)) });
     return {
-      metaGold: raw.metaGold || 0, bestAct: raw.bestAct || 1,
-      unitLv: Object.assign({ infantry: 1, knight: 1, archer: 1, berserk: 1, mage: 1, healer: 1 }, raw.unitLv || {}),
-      unlockedHeroes: un.length ? un : start, selectedHeroIds: sel.length === 3 ? sel : start.slice(0, 3),
-      clearedPuzzles: Array.isArray(raw.clearedPuzzles) ? raw.clearedPuzzles : [], pz: raw.pz && typeof raw.pz === "object" ? raw.pz : {},
-      classicMax: raw.classicMax || 1, totalWins: raw.totalWins || 0, sGrades: raw.sGrades || 0, ultCount: raw.ultCount || 0,
-      ach: Array.isArray(raw.ach) ? raw.ach : [], nick: typeof raw.nick === "string" ? raw.nick.slice(0, 12) : "", best: raw.best && typeof raw.best === "object" ? raw.best : {}, sent: raw.sent && typeof raw.sent === "object" ? raw.sent : {}, stars: raw.stars && typeof raw.stars === "object" ? raw.stars : {}
+      metaGold: int(raw.metaGold, 0, 9999999, 0), bestAct: int(raw.bestAct, 1, 5, 1), diff: Object.hasOwn(DIFF, raw.diff) ? raw.diff : "n",
+      unitLv: Object.fromEntries(UNIT_TYPES.map((t) => [t, int(lv[t], 1, 999, 1)])),
+      unlockedHeroes: un.length >= 3 ? un : start, selectedHeroIds: sel.length === 3 ? sel : start.slice(0, 3),
+      clearedPuzzles: Array.isArray(raw.clearedPuzzles) ? raw.clearedPuzzles.filter((x) => Number.isInteger(x) && x > 0 && x <= 100).slice(0, 100) : [],
+      pz: pickMap(raw.pz, (k) => /^([1-9]\d?|100)$/.test(k), (v) => int(v, 1, 3, null)),
+      // 방어전 기록은 난이도마다 따로. 예전 기록은 보통으로 옮김
+      cl: { e: stage(obj(cl.e)), n: stage(raw.cl ? obj(cl.n) : { max: raw.classicMax, stars: raw.stars }), h: stage(obj(cl.h)) },
+      totalWins: int(raw.totalWins, 0, 9999999, 0), sGrades: int(raw.sGrades, 0, 9999999, 0), ultCount: int(raw.ultCount, 0, 9999999, 0),
+      ach: Array.isArray(raw.ach) ? [...new Set(raw.ach.filter((x) => typeof x === "string" && /^[a-z0-9_]{1,20}$/.test(x)))].slice(0, 40) : [],
+      nick: typeof raw.nick === "string" ? raw.nick.replace(/[<>&"]/g, "").slice(0, 12) : "", best: pickMap(raw.best, isBoard, score), sent: pickMap(raw.sent, isBoard, score)
     };
   }
+  function loadMeta() { let raw = {}; try { raw = JSON.parse(store.get(SAVE_KEY) || "{}"); } catch {} return cleanMeta(raw); }
   const meta = loadMeta();
   const ACH_LIST = [
     { id: "first_win", icon: "trophy", name: "첫 승전보", desc: "전투에서 한 번 이기기", bonus: 15, ok: () => meta.totalWins >= 1 },
@@ -48,7 +63,7 @@
     { id: "puzzle_all", icon: "bible", name: "멜리스의 책사", desc: "전술 퍼즐 100판 모두 풀기", bonus: 50, ok: () => Object.keys(meta.pz).length >= 100 },
     { id: "act_2", icon: "compass", name: "가을 숲 돌파", desc: "원정에서 2장에 도착하기", bonus: 25, ok: () => meta.bestAct >= 2 },
     { id: "upgrade_1", icon: "forge", name: "강철의 병영", desc: "병영에서 병종 강화하기", bonus: 15, ok: () => Object.values(meta.unitLv).some((v) => v >= 2) },
-    { id: "classic_5", icon: "castle", name: "왕국의 수호자", desc: "방어전 5단계까지 가기", bonus: 25, ok: () => meta.classicMax >= 5 }
+    { id: "classic_5", icon: "castle", name: "왕국의 수호자", desc: "방어전 5단계까지 가기", bonus: 25, ok: () => Object.values(meta.cl).some((c) => c.max >= 5) }
   ];
   function toast(html) { const t = el("div", "toast", html); $("toast-box").append(t); setTimeout(() => t.remove(), 2800); }
   function saveMeta() {
@@ -64,7 +79,7 @@
   // ===== 지금 상태 =====
   const RUN0 = () => ({ hp: 100, maxHp: 100, gold: 30, atkBonus: 0, energyMult: 1, healMult: 1, comboMult: 0, knockMult: 1, bigMatchMult: 1 });
   const state = Object.assign({
-    mode: "rogue", classicStage: 1, seedStr: "MELIS", rng: Math.random, actIdx: 0, relics: [], heroes: [],
+    mode: "rogue", diff: "n", classicStage: 1, seedStr: "MELIS", rng: Math.random, actIdx: 0, relics: [], heroes: [],
     map: [], currentRow: 0, lastNodeId: null, clearedIds: new Set(), activeNode: null,
     board: [], cells: [], selected: null, cursor: null, busy: false, enemies: [], seq: 1, waveIdx: 0, waveTotal: 0, waveList: [],
     energy: 0, combo: 1, maxCombo: 1, time: 0, paused: false, speed: 1, weakCol: -1, 
@@ -128,8 +143,8 @@
     $("title-heroes").replaceChildren(...[1, 0, 2].map((i) => { const im = new Image(); im.src = ART.hero[meta.selectedHeroIds[i]]; im.alt = ""; im.draggable = false; return im; }));
     $("title-meta").innerHTML = `${I.art("gold")} 보관 골드 ${meta.metaGold}`;
     const run = loadRun(); $("btn-resume").classList.toggle("hidden", !run); $("btn-start").classList.toggle("hidden", !!run);
-    if (run) $("btn-resume").textContent = `${run.actIdx + 1}장 원정 이어 가기`;
-    $("btn-classic").innerHTML = `${I.art("castle")}방어전<small>${meta.classicMax} / 50단계</small>`;
+    if (run) $("btn-resume").textContent = `${run.actIdx + 1}장 원정 이어 가기${run.diff === "n" ? "" : ` (${DIFF[run.diff].name})`}`;
+    $("btn-classic").innerHTML = `${I.art("castle")}방어전<small>${meta.cl[meta.diff].max} / 50단계</small>`;
     $("btn-puzzle-mode").innerHTML = `${I.art("puzzle")}전술 퍼즐<small>${Puzzle.count()} / ${Puzzle.total} 풀이</small>`;
   }
   function initTitle() {
@@ -155,25 +170,28 @@
   }
   function askResume() {
     const r = loadRun(); if (!r) return renderTitle();
-    openModal({ title: "하던 원정이 있습니다", desc: `${ACTS[r.actIdx].name}, 성벽 ${Math.ceil(r.hp)}/${r.maxHp}, 유물 ${r.relics.length}개`, x: () => {}, actions: [{ label: "새 원정", go: askNewRun }, { label: "이어 가기", cls: "btn-gold", go: () => resumeRun(r) }] });
+    openModal({ title: "하던 원정이 있습니다", desc: `${DIFF[r.diff].name} 난이도, ${ACTS[r.actIdx].name}, 성벽 ${Math.ceil(r.hp)}/${r.maxHp}, 유물 ${r.relics.length}개`, x: () => {}, actions: [{ label: "새 원정", go: askNewRun }, { label: "이어 가기", cls: "btn-gold", go: () => resumeRun(r) }] });
   }
-  function askNewRun() {
-    const box = el("div", "seed", `<input id="seed-input" maxlength="14" placeholder="비워 두면 새 지도" autocomplete="off" autocapitalize="characters" aria-label="원정 이름">`);
-    const go = () => { const v = box.firstChild.value.trim().toUpperCase(); closeModal(); startRun(v || "MELIS-" + Math.random().toString(36).slice(2, 6).toUpperCase()); };
-    box.firstChild.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") go(); };
-    openModal({ title: "새 원정", desc: "다섯 지역을 지나 말라카르의 그림자를 막아 내세요. 친구와 같은 이름을 쓰면 같은 지도가 나옵니다.", body: [box], x: () => {}, actions: [{ label: "출발", cls: "btn-gold", go }] });
+  function diffRow(cur, go) { const box = el("div", "slots full"); Object.entries(DIFF).forEach(([k, d]) => { const b = el("button", "slot" + (k === cur ? " sel" : ""), d.name); b.setAttribute("aria-pressed", k === cur); b.onclick = () => { A.select(); go(k); }; box.append(b); }); return box; }
+  const setDiff = (k) => { meta.diff = k; saveMeta(); };
+  function askNewRun(name = "") {
+    const box = el("div", "seed", `<input id="seed-input" maxlength="14" placeholder="원정 이름 (비워 두면 새 지도)" autocomplete="off" autocapitalize="characters" aria-label="원정 이름">`), input = box.firstChild; input.value = typeof name === "string" ? name : "";
+    const go = () => { const v = input.value.trim().toUpperCase(); if (v.startsWith("DAILY")) { A.invalid(); return toast("<span>DAILY로 시작하는 이름은 오늘의 원정에서만 씁니다.</span>"); } closeModal(); startRun(v || "MELIS-" + Math.random().toString(36).slice(2, 6).toUpperCase(), meta.diff); };
+    input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") go(); };
+    const start = el("button", "btn btn-gold", "출발"); start.onclick = () => { A.ui(); go(); };
+    openModal({ title: "새 원정", desc: "다섯 지역을 지나 말라카르의 그림자를 막아 내세요. 친구와 같은 이름을 쓰면 같은 지도가 나옵니다.", body: [diffRow(meta.diff, (k) => { const v = input.value; setDiff(k); askNewRun(v); }), box, start], x: () => {} });
   }
 
   function openStages() {
-    A.ui(); const g = el("div", "stages");
+    A.ui(); const g = el("div", "stages"), cl = meta.cl[meta.diff];
     ACTS.forEach((a, ai) => {
       g.append(el("h4", "", a.name));
-      for (let i = 1; i <= 10; i++) { const st = ai * 10 + i, open = st <= meta.classicMax, gr = meta.stars[st];
-        const b = el("button", "stage" + (open ? "" : " locked") + (st === meta.classicMax ? " next" : ""), i === 10 ? I.art("boss") : i === 5 ? I.art("elite") : String(i));
+      for (let i = 1; i <= 10; i++) { const st = ai * 10 + i, open = st <= cl.max, gr = cl.stars[st];
+        const b = el("button", "stage" + (open ? "" : " locked") + (st === cl.max ? " next" : ""), i === 10 ? I.art("boss") : i === 5 ? I.art("elite") : String(i));
         b.setAttribute("aria-label", `${ai + 1}장 ${i}단계${open ? "" : " 잠김"}`); if (gr) b.style.background = { S: "#f6b8a8", A: "#b9d8f2", B: "#dfe4e2" }[gr];
-        b.onclick = () => { if (!open) return A.invalid(); closeModal(); launchStage(st); }; g.append(b); }
+        b.onclick = () => { if (!open) return A.invalid(); closeModal(); launchStage(st, meta.diff); }; g.append(b); }
     });
-    openModal({ title: "방어전", desc: "50단계를 차례로 막아 냅니다. 색은 받은 등급입니다: 빨강 S, 파랑 A, 회색 B", body: [g], x: () => {}, wide: true });
+    openModal({ title: "방어전", desc: "50단계를 차례로 막아 냅니다. 색은 받은 등급입니다: 빨강 S, 파랑 A, 회색 B", body: [diffRow(meta.diff, (k) => { setDiff(k); openStages(); }), g], x: renderTitle, wide: true });
     requestAnimationFrame(() => { const n = g.querySelector(".next"); if (n) n.scrollIntoView({ block: "center" }); });
   }
   function openBarracks(keep) {
@@ -204,7 +222,7 @@
       [`<div class="demo" style="font-size:42px">${I.art("armor")}</div>`, "중장갑", "일반 공격이 덜 듭니다. 기사와 마도사는 그대로 뚫습니다."]
     ].map(([d, b, s]) => el("div", "how", `${d}<div><b>${b}</b><span>${s}</span></div>`));
     const units = UNIT_TYPES.map((t) => card({ pic: I.crest(t), title: UNITS[t].name, desc: `${ROLE[t]}<br>넷 「${UNITS[t].skill4}」, 다섯 「${UNITS[t].ult5}」` }));
-    openModal({ title: "전투 방법", desc: "이웃한 두 칸을 바꿔 같은 병종을 셋 이상 이으세요. 병사들이 위쪽 적에게 돌격합니다.", wide: true, layout: "grid", body: [...rows, el("p", "sub full", "병종"), ...units], x: back || (() => {}) });
+    openModal({ title: "전투 방법", desc: "이웃한 두 칸을 바꿔 같은 병종을 셋 이상 이으세요. 병사들이 위쪽 적에게 돌격합니다.", wide: true, layout: "grid", body: [...rows, el("p", "sub full", "병종"), ...units], x: back || (() => {}), actions: back ? [] : [{ label: "연습 판 해 보기", cls: "btn-gold", go: () => startLesson() }] });
   }
   function openSettings(back) {
     A.ui();
@@ -212,34 +230,53 @@
     const [b] = range("배경음악", A.getBgmVol(), A.setBgmVol), [s, si] = range("효과음", A.getSfxVol(), A.setSfxVol); si.onchange = () => A.match("infantry", 3, 1);
     const acts = [{ label: A.isMuted() ? "소리 켜기" : "소리 끄기", icon: A.isMuted() ? "sound" : "mute", go: () => { A.toggleMute(); openSettings(back); } }];
     if (document.documentElement.requestFullscreen) acts.push({ label: document.fullscreenElement ? "전체화면 끝내기" : "전체화면", icon: "full", go: () => { if (document.fullscreenElement) document.exitFullscreen(); else goFull(); back && back(); } });
-    openModal({ title: "설정", body: [b, s], actions: acts, x: back || (() => {}) });
+    const body = [b, s];
+    if (!back) { const row = el("div", "slots two full"), mk = (t, f) => { const n = el("button", "slot", t); n.onclick = () => { A.ui(); f(); }; row.append(n); }; mk("기록 파일로 내보내기", exportSave); mk("기록 파일 가져오기", importSave); body.push(row); }
+    openModal({ title: "설정", body, actions: acts, x: back || (() => {}) });
+  }
+  // 기록을 파일로 옮기기: 폰을 바꾸거나 브라우저 자료를 지우기 전에
+  function exportSave() {
+    saveMeta(); const d = new Date(), name = `puzzlelegend-${dayKey(d).slice(3)}.json`, url = URL.createObjectURL(new Blob([JSON.stringify({ app: "puzzlelegend", v: 1, meta, run: loadRun() })], { type: "application/json" }));
+    const a = el("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); toast(`<span>${name} 파일로 저장했습니다.</span>`);
+  }
+  function importSave() {
+    const f = el("input"); f.type = "file"; f.accept = ".json,application/json"; const bad = () => { A.invalid(); toast("<span>퍼즐 레전드 기록 파일이 아닙니다.</span>"); };
+    f.onchange = async () => {
+      const file = f.files[0]; if (!file) return; if (file.size > 300000) return bad();
+      let j; try { j = JSON.parse(await file.text()); } catch { return bad(); } if (!j || j.app !== "puzzlelegend" || !j.meta || typeof j.meta !== "object") return bad();
+      const m = cleanMeta(j.meta), run = cleanRun(j.run), total = (o) => Object.keys(o.pz).length;
+      openModal({ title: "이 기록으로 바꿀까요?", desc: `파일: 보관 골드 ${m.metaGold}, 방어전 ${m.cl.n.max}단계, 퍼즐 ${total(m)}판<br>지금: 보관 골드 ${meta.metaGold}, 방어전 ${meta.cl.n.max}단계, 퍼즐 ${total(meta)}판<br>지금 기록은 지워집니다.`, x: () => {}, actions: [{ label: "지금 기록 두기" }, { label: "바꾸기", cls: "btn-red", go: () => { store.set(SAVE_KEY, JSON.stringify(m)); if (run) store.set(RUN_KEY, JSON.stringify(run)); else store.del(RUN_KEY); location.reload(); } }] });
+    };
+    f.click();
   }
 
   // ===== 온라인 순위 =====
   const dayKey = (d = new Date()) => `day${String(d.getFullYear() % 100).padStart(2, "0")}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const runBoard = () => (/^DAILY-\d{8}$/.test(state.seedStr) ? "day" + state.seedStr.slice(8) : "run");
+  const runBoard = () => (/^DAILY-\d{8}$/.test(state.seedStr) ? "day" + state.seedStr.slice(8) : "run" + DIFF[state.diff].tag);
   function record(done) { // 원정이 어디까지 갔는지 점수로 남긴다
     const s = done ? ACTS.length * 1000 + Math.ceil(state.hp) : state.actIdx * 1000 + Math.min(9, state.currentRow) * 100 + Math.max(0, Math.min(99, Math.ceil(state.hp)));
     const put = (k) => { if (s > (meta.best[k] || 0)) meta.best[k] = s; };
-    put("run"); if (runBoard() !== "run") put(runBoard()); saveMeta();
+    put("run" + DIFF[state.diff].tag); put(runBoard()); saveMeta();
   }
   function myScore(b) {
-    if (b !== "def") return meta.best[b] || 0;
-    const cleared = meta.stars[50] ? 50 : meta.classicMax - 1, stars = Object.values(meta.stars).reduce((a, g) => a + ({ S: 3, A: 2, B: 1 }[g] || 0), 0);
-    return cleared > 0 ? cleared * 1000 + Math.min(150, stars) : 0;
+    if (b === "pz") return Puzzle.stars();
+    if (!b.startsWith("def")) return meta.best[b] || 0;
+    const { max, stars } = meta.cl[{ E: "e", H: "h" }[b[3]] || "n"], cleared = stars[50] ? 50 : max - 1, sum = Object.values(stars).reduce((a, g) => a + { S: 3, A: 2, B: 1 }[g], 0);
+    return cleared > 0 ? cleared * 1000 + Math.min(cleared * 3, sum) : 0;
   }
   function scoreText(b, s) {
-    if (b === "def") return `${Math.floor(s / 1000)}단계 <small>별 ${s % 1000}</small>`;
+    if (b === "pz") return `별 ${s}개`;
+    if (b.startsWith("def")) return `${Math.floor(s / 1000)}단계 <small>별 ${s % 1000}</small>`;
     const a = Math.floor(s / 1000); if (a >= ACTS.length) return `완주 <small>성벽 ${s % 1000}</small>`;
     return `${a + 1}장 ${Math.floor(s / 100) % 10}칸`;
   }
   let rankSeq = 0;
-  function openRank(tab = "day", back) {
-    A.ui(); const boards = { day: dayKey(), run: "run", def: "def" }, b = boards[tab], seq = ++rankSeq;
-    const tabs = el("div", "slots full");
-    [["day", "오늘의 원정"], ["run", "원정"], ["def", "방어전"]].forEach(([k, t]) => { const n = el("button", "slot" + (k === tab ? " sel" : ""), t); n.onclick = () => openRank(k, back); tabs.append(n); });
+  function openRank(tab = "day", back, d = meta.diff) {
+    A.ui(); const b = { day: dayKey(), run: "run" + DIFF[d].tag, def: "def" + DIFF[d].tag, pz: "pz" }[tab], seq = ++rankSeq;
+    const tabs = el("div", "slots four full");
+    [["day", "오늘"], ["run", "원정"], ["def", "방어전"], ["pz", "퍼즐"]].forEach(([k, t]) => { const n = el("button", "slot" + (k === tab ? " sel" : ""), t); n.onclick = () => openRank(k, back, d); tabs.append(n); });
     const list = el("ol", "rank full", "<li class='none'>불러오는 중입니다.</li>"), mine = el("div", "rank-me full"), s = myScore(b);
-    const load = () => window.PLRank.top(b).then((rows) => { if (seq !== rankSeq) return; list.innerHTML = rows.length ? rows.map((r, i) => `<li><i>${i + 1}</i><b>${esc(r.n)}</b><span>${scoreText(b, r.s)}</span></li>`).join("") : "<li class='none'>아직 올라온 기록이 없습니다.</li>"; })
+    const load = () => Rank.top(b).then((rows) => { if (seq !== rankSeq) return; list.innerHTML = rows.length ? rows.map((r, i) => `<li><i>${i + 1}</i><b>${esc(r.n)}</b><span>${scoreText(b, r.s)}</span></li>`).join("") : "<li class='none'>아직 올라온 기록이 없습니다.</li>"; })
       .catch(() => { if (seq === rankSeq) list.innerHTML = "<li class='none'>순위를 불러오지 못했습니다. 인터넷 연결을 확인하세요.</li>"; });
     if (!s) mine.innerHTML = "<p>아직 올릴 기록이 없습니다.</p>";
     else if ((meta.sent[b] || 0) >= s) mine.innerHTML = `<p>내 최고 기록 ${scoreText(b, s)} (올렸습니다)</p>`;
@@ -248,29 +285,49 @@
       const input = mine.querySelector("input"), btn = mine.querySelector("button");
       input.value = meta.nick;
       const send = () => {
-        const n = input.value.trim().slice(0, 12); if (!n) return A.invalid(); btn.disabled = true;
-        window.PLRank.post(b, { n, s }).then(() => { meta.nick = n; meta.sent[b] = s; saveMeta(); A.buy(); if (seq === rankSeq) openRank(tab, back); })
-          .catch(() => { btn.disabled = false; toast("<span>올리지 못했습니다. 잠시 뒤에 다시 눌러 주세요.</span>"); });
+        const n = input.value.replace(/[<>&"]/g, "").trim().slice(0, 12); if (!n) return A.invalid(); btn.disabled = true;
+        Rank.post(b, { n, s }).then(() => { meta.nick = n; meta.sent[b] = s; saveMeta(); A.buy(); if (seq === rankSeq) openRank(tab, back, d); })
+          .catch((e) => { btn.disabled = false; toast(`<span>${e && e.message === "403" ? "순위 서버가 이 기록을 받지 않았습니다. 조금 뒤에 다시 올려 주세요." : "올리지 못했습니다. 인터넷 연결을 확인하세요."}</span>`); });
       };
       btn.onclick = send; input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") send(); };
     }
-    openModal({ title: "온라인 순위", desc: "", body: [tabs, list, mine], x: back || (() => {}) });
+    openModal({ title: "온라인 순위", desc: "", body: [tabs, ...(tab === "run" || tab === "def" ? [diffRow(d, (k) => openRank(tab, back, k))] : []), list, mine], x: back || (() => {}) });
     load();
   }
 
   // ===== 2. 원정 =====
   function saveRun() {
-    const r = { v: 1, seedStr: state.seedStr, actIdx: state.actIdx, relics: state.relics.map((x) => x.id), heroes: state.heroes.map((h) => h.id), map: state.map, currentRow: state.currentRow, lastNodeId: state.lastNodeId, cleared: [...state.clearedIds] };
+    const r = { v: 1, diff: state.diff, seedStr: state.seedStr, actIdx: state.actIdx, relics: state.relics.map((x) => x.id), heroes: state.heroes.map((h) => h.id), map: state.map, currentRow: state.currentRow, lastNodeId: state.lastNodeId, cleared: [...state.clearedIds] };
     Object.keys(RUN0()).forEach((k) => (r[k] = state[k])); store.set(RUN_KEY, JSON.stringify(r));
   }
-  function loadRun() { try { const r = JSON.parse(store.get(RUN_KEY) || "null"); return r && r.v === 1 && r.map && r.map.length && r.heroes.every(heroOf) && r.hp > 0 ? r : null; } catch { return null; } }
+  const LABEL = { battle: "전투", elite: "정예", camp: "모닥불", forge: "대장간", shop: "교역상" };
+  // 저장된 원정이 온전한지 확인하고, 화면에 나오는 글은 다시 만든다. 하나라도 이상하면 없는 것으로 친다
+  function cleanRun(r) {
+    if (!r || typeof r !== "object" || r.v !== 1 || !Array.isArray(r.map) || r.map.length !== 6 || !Array.isArray(r.heroes) || !Array.isArray(r.relics) || !Array.isArray(r.cleared)) return null;
+    if (r.heroes.length !== 3 || new Set(r.heroes).size !== 3 || !r.heroes.every((h) => heroOf(h)) || typeof r.seedStr !== "string" || !r.seedStr) return null;
+    const act = int(r.actIdx, 0, ACTS.length - 1, -1), cur = int(r.currentRow, 0, 5, -1); if (act < 0 || cur < 0) return null;
+    const map = [];
+    for (let i = 0; i < 6; i++) {
+      const row = r.map[i]; if (!Array.isArray(row) || !row.length || row.length > 3 || (i === 5 && row.length !== 1)) return null; const out = [], nx = Array.isArray(r.map[i + 1]) ? r.map[i + 1].length : 0;
+      for (let c = 0; c < row.length; c++) {
+        const n = obj(row[c]), type = i === 5 ? "boss" : n.type; if (i < 5 && !Object.hasOwn(LABEL, type)) return null;
+        const next = Array.isArray(n.next) ? [...new Set(n.next)].filter((t) => typeof t === "string" && /^\d-\d$/.test(t) && +t[0] === i + 1 && +t[2] < nx) : []; if (i < 5 && !next.length) return null;
+        out.push({ id: `${i}-${c}`, type, label: i === 5 ? ACTS[act].boss : i === 0 ? "선봉전" : LABEL[type], next });
+      }
+      map.push(out);
+    }
+    const ids = new Set(map.flat().map((n) => n.id)), last = ids.has(r.lastNodeId) && +r.lastNodeId[0] === cur - 1 ? r.lastNodeId : null; if (cur && !last) return null;
+    const maxHp = num(r.maxHp, 1, 4999, 0), hp = num(r.hp, 0, maxHp, 0); if (!(hp > 0)) return null;
+    return { v: 1, diff: Object.hasOwn(DIFF, r.diff) ? r.diff : "n", seedStr: r.seedStr.slice(0, 20), actIdx: act, currentRow: cur, lastNodeId: last, map, heroes: [...r.heroes], relics: r.relics.filter((id) => RELICS.some((x) => x.id === id)).slice(0, 60), cleared: r.cleared.filter((id) => ids.has(id)), hp, maxHp, gold: int(r.gold, 0, 99999, 0), atkBonus: num(r.atkBonus, 0, 20, 0), energyMult: num(r.energyMult, 0.1, 20, 1), healMult: num(r.healMult, 0.1, 20, 1), comboMult: num(r.comboMult, 0, 20, 0), knockMult: num(r.knockMult, 0.1, 20, 1), bigMatchMult: num(r.bigMatchMult, 0.1, 20, 1) };
+  }
+  function loadRun() { try { return cleanRun(JSON.parse(store.get(RUN_KEY) || "null")); } catch { return null; } }
   function resumeRun(r) {
     Object.keys(RUN0()).forEach((k) => (state[k] = r[k]));
-    Object.assign(state, { mode: "rogue", seedStr: r.seedStr, actIdx: r.actIdx, map: r.map, currentRow: r.currentRow, lastNodeId: r.lastNodeId, clearedIds: new Set(r.cleared), relics: r.relics.map((id) => RELICS.find((x) => x.id === id)).filter(Boolean), heroes: r.heroes.map(heroOf) });
+    Object.assign(state, { mode: "rogue", diff: r.diff, seedStr: r.seedStr, actIdx: r.actIdx, map: r.map, currentRow: r.currentRow, lastNodeId: r.lastNodeId, clearedIds: new Set(r.cleared), relics: r.relics.map((id) => RELICS.find((x) => x.id === id)).filter(Boolean), heroes: r.heroes.map(heroOf) });
     showScreen("map");
   }
-  function startRun(seed) {
-    Object.assign(state, RUN0(), { mode: "rogue", seedStr: seed, actIdx: 0, relics: [], heroes: meta.selectedHeroIds.map(heroOf), rng: makeRng(hashSeed(seed)) });
+  function startRun(seed, diff = "n") {
+    Object.assign(state, RUN0(), { mode: "rogue", diff, seedStr: seed, actIdx: 0, relics: [], heroes: meta.selectedHeroIds.map(heroOf), rng: makeRng(hashSeed(seed)) });
     generateActMap(); showScreen("map");
   }
   function generateActMap() {
@@ -332,8 +389,8 @@
     const n = state.activeNode; if (n) { state.clearedIds.add(n.id); state.lastNodeId = n.id; }
     if (n && n.type === "boss") {
       if (state.actIdx + 1 >= ACTS.length) {
-        record(true); const rb = runBoard() === "run" ? "run" : "day"; store.del(RUN_KEY); meta.bestAct = ACTS.length; meta.metaGold += 80; saveMeta(); A.win();
-        return openModal({ title: "멜리스를 지켜 냈습니다", desc: `말라카르의 그림자가 물러가고 왕성의 시계가 다시 움직입니다. 완주 보상으로 골드 80을 받았습니다.<br>원정 이름: <b>${esc(state.seedStr)}</b>`, body: [Object.assign(new Image(), { src: ART.emblem, style: "width:min(180px,34dvh);justify-self:center" })], actions: [{ label: "순위 올리기", go: () => { showScreen("title"); openRank(rb); } }, { label: "첫 화면으로", cls: "btn-gold", go: () => showScreen("title") }] });
+        record(true); const rb = runBoard().startsWith("run") ? "run" : "day"; store.del(RUN_KEY); meta.bestAct = ACTS.length; meta.metaGold += 80; saveMeta(); A.win();
+        return openModal({ title: "멜리스를 지켜 냈습니다", desc: `말라카르의 그림자가 물러가고 왕성의 시계가 다시 움직입니다. 완주 보상으로 골드 80을 받았습니다.<br>원정 이름: <b>${esc(state.seedStr)}</b>`, body: [Object.assign(new Image(), { src: ART.emblem, style: "width:min(180px,34dvh);justify-self:center" })], actions: [{ label: "순위 올리기", go: () => { showScreen("title"); openRank(rb, null, state.diff); } }, { label: "첫 화면으로", cls: "btn-gold", go: () => showScreen("title") }] });
       }
       state.actIdx++; if (state.actIdx + 1 > meta.bestAct) meta.bestAct = state.actIdx + 1; saveMeta();
       state.hp = Math.min(state.maxHp, state.hp + 30); generateActMap(); toast(`${I.art("compass")} ${theAct().short}에 도착했습니다. 성벽 +30`);
@@ -377,10 +434,11 @@
     ["enemies-layer", "pop-layer", "banners"].forEach((i) => $(i).replaceChildren()); $("combo").className = "combo"; $("danger").className = "danger";
     showScreen("battle"); A.startBGM(kindTrack);
     FX.setAct(state.actIdx, () => { const b = $("battlefield").getBoundingClientRect(), o = $("fx").getBoundingClientRect(); return { x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height }; });
-    $("hud-act").textContent = state.mode === "classic" ? `${state.actIdx + 1}장 ${((state.classicStage - 1) % 10) + 1}단계` : theAct().short;
+    $("hud-act").textContent = state.mode === "lesson" ? "연습" : state.mode === "classic" ? `${state.actIdx + 1}장 ${((state.classicStage - 1) % 10) + 1}단계` : theAct().short;
   }
   function startBattle(kind) {
-    const act = theAct(); state.energy = 25;
+    if (!store.get(TUT_KEY)) return startLesson(() => startBattle(kind));
+    const act = theAct(); state.energy = 25; $("lesson").classList.add("hidden");
     setup(kind === "boss" ? "boss" : "act" + (state.actIdx + 1));
     // 무리 수: 1장 2번, 2~3장 3번, 4~5장 4번 (보스전은 마지막이 보스). 같은 무리가 잇달아 나오지 않게
     const n = [2, 3, 3, 4, 4][state.actIdx], list = [];
@@ -389,26 +447,52 @@
     state.waveTotal = state.waveList.length; state.kind = kind;
     initBoard(); renderHeroes(); spawnWave(0); hud();
     state.tickTimer = setInterval(enemyTick, TICK);
-    if (!store.get(TUT_KEY)) firstLesson(); else restHint();
+    restHint();
   }
-  function firstLesson() {
-    const c = (t, n) => I.crest(t).repeat(n);
-    openModal({ title: "성벽을 지키세요", desc: "이웃한 두 칸을 밀어 바꾸고, 같은 병종을 셋 이상 이으세요.", body: [
-      el("div", "how", `<div class="demo h">${c("infantry", 3)}</div><div><b>가로는 넓게</b><span>맞춘 열의 적을 모두 칩니다</span></div>`),
-      el("div", "how", `<div class="demo">${c("knight", 3)}</div><div><b>세로는 세게</b><span>그 열의 적 하나를 집중해서 칩니다</span></div>`),
-      el("div", "how", `<div class="demo" style="font-size:42px">${I.ui("bolt")}</div><div><b>영웅</b><span>기력이 다 차면 영웅을 눌러 기술을 씁니다</span></div>`)
-    ], actions: [{ label: "전투 시작", cls: "btn-gold", go: () => { store.set(TUT_KEY, "1"); showHint(); } }] });
+  // ===== 연습 판: 실제 전투 화면에서 정해진 수를 하나씩 =====
+  // put 놓을 병사, swap 옮길 두 칸, foes [종류, 열, 높이, 상태, 체력]
+  const LESSON = [
+    { say: "빛나는 두 칸을 밀어 보병 셋을 가로로 이으세요. 맞춘 열의 적을 모두 칩니다.", unit: "infantry", put: [[3, 1], [3, 2], [2, 3]], swap: [2, 3, 3, 3], dir: "h", len: 3, foes: [["goblin", 1, 34], ["goblin", 2, 30], ["goblin", 3, 34]] },
+    { say: "이번에는 기사 셋을 세로로 이으세요. 그 열의 적 하나를 더 세게 치고 밀어냅니다.", unit: "knight", put: [[2, 3], [3, 3], [4, 2]], swap: [4, 2, 4, 3], dir: "v", len: 3, foes: [["knight", 3, 46]] },
+    { say: "궁수 넷을 한 줄로 이으세요. 넷이면 병종 기술, 다섯이면 필살기가 나갑니다.", unit: "archer", put: [[3, 1], [3, 2], [3, 4], [2, 3]], swap: [2, 3, 3, 3], dir: "h", len: 4, foes: [["goblin", 0, 28], ["goblin", 2, 34], ["goblin", 3, 34], ["goblin", 5, 28]] },
+    { say: "물에 젖은 적입니다. 마도사의 번개로 치면 피해가 2배입니다.", unit: "mage", put: [[3, 2], [3, 3], [2, 4]], swap: [2, 4, 3, 4], dir: "h", len: 3, foes: [["goblin", 2, 34, "wet"], ["goblin", 3, 30, "wet"], ["goblin", 4, 34, "wet"]] },
+    { say: "기력이 다 찼습니다. 빛나는 영웅 한 명을 눌러 기술을 쓰세요.", hero: true, foes: [["goblin", 1, 34], ["knight", 3, 30], ["goblin", 4, 34]] }
+  ];
+  let after = null;
+  function startLesson(next) {
+    const keep = {}; ["mode", "actIdx", "rng", "energy", "kind", "heroes", ...Object.keys(RUN0())].forEach((k) => (keep[k] = state[k]));
+    after = next ? () => { Object.assign(state, keep); next(); } : null;
+    Object.assign(state, RUN0(), { mode: "lesson", actIdx: 0, rng: makeRng(7), energy: 0, kind: "battle", waveList: [], waveTotal: 0, heroes: next ? state.heroes : meta.selectedHeroIds.map(heroOf) });
+    setup("act1"); renderHeroes(); $("lesson").classList.remove("hidden"); $("lesson").lastElementChild.onclick = () => { A.ui(); endLesson(); }; lessonStep(0);
+  }
+  function lessonStep(i) {
+    const st = LESSON[i]; if (!st) return endLesson(true); state.lesson = i; state.busy = false; state.energy = st.hero ? 100 : 0; state.combo = 1;
+    state.enemies.forEach((e) => { clearTimeout(e.pt); e.el.remove(); }); state.enemies = [];
+    st.foes.forEach(([type, col, y, status]) => { const t = ENEMIES[type], sk = SKINS[0][type]; addEnemy({ col, y, name: sk[1], body: sk[0], hp: t.hp, maxHp: t.hp, dmg: 0, speed: 0, armor: !!t.armor, ranged: false, status: status || null }); });
+    initBoard(lessonBoard(st)); $("lesson").firstElementChild.textContent = `${i + 1}/${LESSON.length}  ${st.say}`; lanes(); hud(); showHint();
+  }
+  function lessonBoard(st) { // 빛나는 수 하나만 정확히 맞는 판을 찾음
+    for (let k = 0; ; k++) {
+      const b = Array.from({ length: 6 }, () => Array.from({ length: 6 }, () => pick(state.rng, UNIT_TYPES))); (st.put || []).forEach(([r, c]) => (b[r][c] = st.unit)); state.board = b; if (findRuns().length) continue; if (st.hero) return b;
+      const [r, c, u, v] = st.swap, flip = () => { [b[r][c], b[u][v]] = [b[u][v], b[r][c]]; }; flip(); const runs = findRuns(); flip(); if (runs.length === 1 && runs[0].len === st.len && runs[0].dir === st.dir || k > 20000) return b;
+    }
+  }
+  function lessonNext() { const id = state.battle; state.busy = true; setTimeout(() => { if (id === state.battle && state.mode === "lesson") lessonStep(state.lesson + 1); }, 900); }
+  function endLesson(done) {
+    store.set(TUT_KEY, "1"); stopLoop(); state.battle++; $("lesson").classList.add("hidden"); const go = after; after = null;
+    if (go) { if (done) return openModal({ title: "연습을 마쳤습니다", desc: "이제 진짜 전투입니다. 적이 성벽에 닿기 전에 막아 내세요.", actions: [{ label: "전투 시작", cls: "btn-gold", go }] }); return go(); }
+    showScreen("title"); if (done) openModal({ title: "연습을 마쳤습니다", desc: "연습 판은 전투 방법에서 언제든 다시 할 수 있습니다.", x: () => {}, actions: [{ label: "새 원정", cls: "btn-gold", go: () => (loadRun() ? askResume() : askNewRun()) }] });
   }
   function spawnWave(idx) {
-    const mod = state.waveList[idx], act = theAct(), scale = state.mode === "classic" ? 0.85 + ((state.classicStage - 1) % 10) * 0.05 : 1, D = LEVEL[state.actIdx], fast = D.speed * (state.kind === "elite" ? 1.1 : 1), mult = act.hpMult * scale * D.hp * (state.kind === "elite" ? 1.25 : 1);
+    const mod = state.waveList[idx], act = theAct(), scale = state.mode === "classic" ? 0.85 + ((state.classicStage - 1) % 10) * 0.05 : 1, X = DIFF[state.diff], D = { hp: LEVEL[state.actIdx].hp * X.hp, speed: LEVEL[state.actIdx].speed * X.speed }, fast = D.speed * (state.kind === "elite" ? 1.1 : 1), mult = act.hpMult * scale * D.hp * (state.kind === "elite" ? 1.25 : 1);
     state.gap = false;
     if (mod.isBoss) {
       state.weakCol = 1 + Math.floor(state.rng() * 4); const hp = Math.round(270 * act.hpMult * scale * D.hp);
-      addEnemy({ col: 2.5, y: 10, isBoss: true, name: act.boss, body: act.bossBody, hp, maxHp: hp, dmg: Math.round(18 * (1 + state.actIdx * 0.18)), speed: 0.24 * D.speed, status: null });
+      addEnemy({ col: 2.5, y: 10, isBoss: true, name: act.boss, body: act.bossBody, hp, maxHp: hp, dmg: Math.round(18 * (1 + state.actIdx * 0.18) * X.dmg), speed: 0.24 * D.speed, status: null });
       A.boss(); banner(josa(act.boss, "이", "가") + " 나타났습니다", "ult");
     } else {
       state.weakCol = -1;
-      mod.spawns.forEach((s) => { const t = ENEMIES[s.type], sk = SKINS[state.actIdx][s.type], hp = Math.round(t.hp * mult); addEnemy({ col: s.col, y: s.y ?? 8, name: sk[1], body: sk[0], hp, maxHp: hp, dmg: Math.round(t.dmg * (1 + state.actIdx * 0.12)), speed: t.speed * 0.45 * fast, armor: !!t.armor, ranged: !!t.ranged, status: s.status || null }); });
+      mod.spawns.forEach((s) => { const t = ENEMIES[s.type], sk = SKINS[state.actIdx][s.type], hp = Math.round(t.hp * mult); addEnemy({ col: s.col, y: s.y ?? 8, name: sk[1], body: sk[0], hp, maxHp: hp, dmg: Math.round(t.dmg * (1 + state.actIdx * 0.12) * X.dmg), speed: t.speed * 0.45 * fast, armor: !!t.armor, ranged: !!t.ranged, status: s.status || null }); });
       A.wave(); if (idx > 0) banner("다음 무리가 몰려옵니다");
     }
     lanes(); hud();
@@ -454,9 +538,9 @@
   function shake() { const b = $("battlefield"); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); }
   function lose() {
     state.hp = 0; hud(); stopLoop(); A.lose(); const c = state.mode === "classic"; if (!c) { record(false); store.del(RUN_KEY); }
-    const rb = c ? "def" : runBoard() === "run" ? "run" : "day";
+    const rb = c ? "def" : runBoard().startsWith("run") ? "run" : "day";
     openModal({ title: "성벽이 무너졌습니다", desc: c ? "영웅을 바꾸거나 병영에서 병종을 강화하면 더 버틸 수 있습니다." : `${theAct().short}에서 원정이 끝났습니다. 모은 보관 골드는 그대로 남습니다.`,
-      actions: c ? [{ label: "첫 화면", go: () => showScreen("title") }, { label: "다시 도전", cls: "btn-gold", go: () => launchStage(state.classicStage) }] : [{ label: "순위", go: () => { showScreen("title"); openRank(rb); } }, { label: "첫 화면", go: () => showScreen("title") }, { label: "새 원정", cls: "btn-gold", go: () => { showScreen("title"); askNewRun(); } }] });
+      actions: c ? [{ label: "첫 화면", go: () => showScreen("title") }, { label: "다시 도전", cls: "btn-gold", go: () => launchStage(state.classicStage, state.diff) }] : [{ label: "순위", go: () => { showScreen("title"); openRank(rb, null, state.diff); } }, { label: "첫 화면", go: () => showScreen("title") }, { label: "새 원정", cls: "btn-gold", go: () => { showScreen("title"); askNewRun(); } }] });
   }
 
   let wasFull = false;
@@ -492,7 +576,7 @@
   function sweep() { // 쓰러진 적 치우기, 다음 무리·승리 처리
     const dead = state.enemies.filter((e) => e.hp <= 0); if (dead.length) { A.down(); dead.forEach((e) => { clearTimeout(e.pt); e.el.classList.add("dying"); const p = at(e); FX.burst(p.x, p.y, "gold", e.isBoss ? 60 : 12, e.isBoss ? 2 : 1); setTimeout(() => e.el.remove(), 350); }); }
     state.enemies = state.enemies.filter((e) => e.hp > 0); drawAll(); hud();
-    if (state.enemies.length || state.gap || state.over) return;
+    if (state.enemies.length || state.gap || state.over || state.mode === "lesson") return;
     const id = state.battle;
     if (state.waveIdx + 1 < state.waveTotal) { state.gap = true; state.waveIdx++; hud(); (function next() { setTimeout(() => { if (id !== state.battle || state.over) return; if (state.paused || modalOpen()) return next(); spawnWave(state.waveIdx); }, 480); })(); }
     else { stopLoop(); state.weakCol = -1; lanes(); setTimeout(() => { if (id === state.battle) win(); }, 700); }
@@ -503,8 +587,8 @@
     meta.totalWins++; if (grade === "S") meta.sGrades++; meta.metaGold += earn;
     const res = el("div", "result", `<div class="grade ${grade}">${grade}</div><dl><dt>남은 성벽</dt><dd>${Math.round(k * 100)}%</dd><dt>최고 연쇄</dt><dd>${state.maxCombo}</dd><dt>걸린 시간</dt><dd>${sec}초</dd></dl>`);
     if (state.mode === "classic") {
-      const s = state.classicStage; if (s >= meta.classicMax && s < 50) meta.classicMax = s + 1; const rk = { S: 3, A: 2, B: 1 }; if (!(rk[meta.stars[s]] >= rk[grade])) meta.stars[s] = grade; saveMeta();
-      return openModal({ title: s === 50 ? "50단계를 모두 막아 냈습니다" : "성벽을 지켰습니다", desc: `보관 골드 +${earn}`, body: [res], actions: [{ label: "첫 화면", go: () => showScreen("title") }, ...(s < 50 ? [{ label: s % 10 === 9 ? "보스에게 도전" : "다음 단계", cls: "btn-gold", go: () => launchStage(s + 1) }] : [])] });
+      const s = state.classicStage, cl = meta.cl[state.diff]; if (s >= cl.max && s < 50) cl.max = s + 1; const rk = { S: 3, A: 2, B: 1 }; if (!(rk[cl.stars[s]] >= rk[grade])) cl.stars[s] = grade; saveMeta();
+      return openModal({ title: s === 50 ? "50단계를 모두 막아 냈습니다" : "성벽을 지켰습니다", desc: `보관 골드 +${earn}`, body: [res], actions: [{ label: "첫 화면", go: () => showScreen("title") }, ...(s < 50 ? [{ label: s % 10 === 9 ? "보스에게 도전" : "다음 단계", cls: "btn-gold", go: () => launchStage(s + 1, state.diff) }] : [])] });
     }
     state.gold += gold; const locked = HEROES.find((x) => !meta.unlockedHeroes.includes(x.id)); let msg = "";
     if (locked && state.rng() < 0.38) { meta.unlockedHeroes.push(locked.id); msg = `<br>${josa(locked.name, "을", "를")} 편성할 수 있게 되었습니다.`; } saveMeta();
@@ -517,6 +601,7 @@
     if (state.over || state.paused || modalOpen()) return;
     if (state.energy < 100) { A.invalid(); return toast(`<span>${h.name} 「${h.skillName}」 ${h.desc}. 기력이 다 차면 쓸 수 있습니다.</span>`); }
     if (!state.enemies.length && h.skill !== "heal") return A.invalid();
+    if (state.mode === "lesson") { if (state.busy) return; lessonNext(); }
     state.energy = 0; A.skill(h.skill); bannerPic(face(h.id), h.skillName, "ult"); shake(); const b = btn.getBoundingClientRect(), o = $("fx").getBoundingClientRect(); FX.ring(b.left - o.left + b.width / 2, b.top - o.top + b.height / 2, "gold", 90);
     const base = Math.round(40 * (1 + state.atkBonus)), all = [...state.enemies], id = state.battle; hud();
     const L = $("lanes").getBoundingClientRect(), lx = (c) => L.left - o.left + (c + 0.5) * L.width / 6, bot = L.bottom - o.top, top = L.top - o.top;
@@ -562,12 +647,12 @@
     state.cells.flat().forEach((n, i) => { n.firstChild.animate([{ transform: "translateY(-60%) scale(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 260, delay: i * 9, fill: "backwards", easing: "ease-out" }); });
     marks();
   }
-  function marks() { const is = (o, r, c) => !!o && o.r === r && o.c === c; state.cells.forEach((row, r) => row.forEach((n, c) => { n.classList.toggle("sel", is(state.selected, r, c)); n.classList.toggle("cur", is(state.cursor, r, c)); n.classList.toggle("hint", !!(state.hint && state.hint.has(`${r},${c}`))); n.classList.toggle("ice", state.locked.has(`${r},${c}`)); })); }
+  function marks() { bd.classList.toggle("guide", state.mode === "lesson" && !!state.hint); const is = (o, r, c) => !!o && o.r === r && o.c === c; state.cells.forEach((row, r) => row.forEach((n, c) => { n.classList.toggle("sel", is(state.selected, r, c)); n.classList.toggle("cur", is(state.cursor, r, c)); n.classList.toggle("hint", !!(state.hint && state.hint.has(`${r},${c}`))); n.classList.toggle("ice", state.locked.has(`${r},${c}`)); })); }
   function findHint() {
     const B = state.board; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { if (state.locked.has(`${r},${c}`)) continue; for (const [u, v] of [[r, c + 1], [r + 1, c]]) { if (u >= ROWS || v >= COLS || state.locked.has(`${u},${v}`)) continue; const t = B[r][c]; B[r][c] = B[u][v]; B[u][v] = t; const ok = findRuns().length > 0; B[u][v] = B[r][c]; B[r][c] = t; if (ok) return new Set([`${r},${c}`, `${u},${v}`]); } } return null;
   }
-  function showHint() { if (state.over) return; state.hint = findHint(); marks(); }
-  function restHint() { clearTimeout(state.hintTimer); if (state.hint) { state.hint = null; marks(); } const id = state.battle; state.hintTimer = setTimeout(() => { if (id !== state.battle || state.over) return; if (state.busy || state.paused || modalOpen()) return restHint(); showHint(); }, 5000); }
+  function showHint() { if (state.over) return; const s = state.mode === "lesson" && LESSON[state.lesson].swap; state.hint = state.mode === "lesson" ? (s ? new Set([`${s[0]},${s[1]}`, `${s[2]},${s[3]}`]) : null) : findHint(); marks(); }
+  function restHint() { if (state.mode === "lesson") return showHint(); clearTimeout(state.hintTimer); if (state.hint) { state.hint = null; marks(); } const id = state.battle; state.hintTimer = setTimeout(() => { if (id !== state.battle || state.over) return; if (state.busy || state.paused || modalOpen()) return restHint(); showHint(); }, 5000); }
   function findRuns() {
     const runs = [], B = state.board;
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS;) { let e = c + 1; while (e < COLS && B[r][e] === B[r][c]) e++; if (e - c >= 3) runs.push({ type: B[r][c], dir: "h", len: e - c, cells: Array.from({ length: e - c }, (_, k) => ({ r, c: c + k })) }); c = e; }
@@ -607,18 +692,19 @@
   function swapCells(a, b, c, d) { const B = state.board, C = state.cells; [B[a][b], B[c][d]] = [B[c][d], B[a][b]]; [C[a][b], C[c][d]] = [C[c][d], C[a][b]]; place(C[a][b], a, b); place(C[c][d], c, d); }
   async function trySwap(a, b, c, d) {
     if (blocked()) return; if (state.locked.has(`${a},${b}`)) return nope(a, b); if (state.locked.has(`${c},${d}`)) return nope(c, d);
+    if (state.mode === "lesson") { const s = LESSON[state.lesson].swap; if (!s || ![a, b, c, d].every((x, i) => x === s[i]) && ![c, d, a, b].every((x, i) => x === s[i])) return nope(a, b); }
     const id = state.battle; state.busy = true; clearTimeout(state.hintTimer); if (state.hint) { state.hint = null; marks(); }
     A.swap(); swapCells(a, b, c, d); const runs = findRuns(); await wait(150); if (id !== state.battle) return;
     if (!runs.length) { swapCells(a, b, c, d); A.invalid(); await wait(150); if (id === state.battle) { state.busy = false; marks(); restHint(); } return; }
     state.combo = 1;
-    await cascade(runs, id); if (id !== state.battle) return; state.busy = false;
+    await cascade(runs, id); if (id !== state.battle) return; if (state.mode === "lesson") return lessonNext(); state.busy = false;
     if (!state.over) restHint();
   }
   async function cascade(runs, id) {
     while (runs.length) {
       const hit = new Set(); let cross = false, ice = false;
       state.maxCombo = Math.max(state.maxCombo, state.combo);
-      runs.forEach((run) => { run.cells.forEach(({ r, c }) => { const k = `${r},${c}`; if (hit.has(k)) cross = true; hit.add(k); [k, `${r - 1},${c}`, `${r + 1},${c}`, `${r},${c - 1}`, `${r},${c + 1}`].forEach((x) => { if (state.locked.delete(x)) ice = true; }); }); if (!state.over || state.puzzle) attack(run); });
+      runs.forEach((run) => { run.cells.forEach(({ r, c }) => { const k = `${r},${c}`; if (hit.has(k)) cross = true; hit.add(k); [k, `${r - 1},${c}`, `${r + 1},${c}`, `${r},${c - 1}`, `${r},${c + 1}`].forEach((x) => { if (state.locked.delete(x)) ice = true; }); }); if (!state.over) attack(run); });
       if (state.combo > 1) { const n = $("combo"); n.textContent = `${state.combo}연쇄`; n.classList.remove("on"); void n.offsetWidth; n.classList.add("on"); clearTimeout(n.t); n.t = setTimeout(() => n.classList.remove("on"), 900); }
       if (ice) { A.iceBreak(); marks(); }
       if (cross && !state.over) { state.energy = Math.min(100, state.energy + 15); banner("교차 강타"); state.enemies.forEach((e) => damage(e, Math.round(16 * (1 + state.atkBonus)), "magic", null, true, "gold")); }
@@ -631,7 +717,7 @@
       await wait(250); if (id !== state.battle) return; A.land(); state.cells.flat().forEach((n) => n.classList.remove("drop")); marks();
       runs = findRuns(); if (state.over) runs = []; if (runs.length) state.combo++;
     }
-    if (!state.over && !findHint()) { state.locked.clear(); banner("맞출 곳이 없어 병력을 다시 세웁니다"); initBoard(); await wait(500); }
+    if (!state.over && state.mode !== "lesson" && !findHint()) { state.locked.clear(); banner("맞출 곳이 없어 병력을 다시 세웁니다"); initBoard(); await wait(500); }
   }
   function attack(run) {
     const u = UNITS[run.type], lv = 1 + ((meta.unitLv[run.type] || 1) - 1) * 0.1, four = run.len === 4, five = run.len >= 5;
@@ -655,13 +741,13 @@
   }
 
   // ===== 다른 방식 =====
-  function launchStage(st) {
-    const sub = ((st - 1) % 10) + 1; Object.assign(state, RUN0(), { mode: "classic", classicStage: st, seedStr: `CLASSIC-${st}`, rng: makeRng(hashSeed(`CLASSIC-${st}`)), actIdx: Math.min(4, Math.floor((st - 1) / 10)), atkBonus: (st - 1) * 0.025, activeNode: null, heroes: meta.selectedHeroIds.map(heroOf) });
+  function launchStage(st, diff = "n") {
+    const sub = ((st - 1) % 10) + 1; Object.assign(state, RUN0(), { mode: "classic", diff, classicStage: st, seedStr: `CLASSIC-${st}`, rng: makeRng(hashSeed(`CLASSIC-${st}`)), actIdx: Math.min(4, Math.floor((st - 1) / 10)), atkBonus: (st - 1) * 0.025, activeNode: null, heroes: meta.selectedHeroIds.map(heroOf) });
     startBattle(sub === 10 ? "boss" : sub === 5 ? "elite" : "battle");
   }
   function pause() {
     if (state.over || state.paused || modalOpen()) return; state.paused = true; const back = () => { state.paused = false; restHint(); };
-    const again = () => { state.paused = false; pause(); }, leave = () => { stopLoop(); state.battle++; state.paused = false; if (state.mode === "rogue") showScreen("map"); else showScreen("title"); };
+    const again = () => { state.paused = false; pause(); }, leave = () => { after = null; $("lesson").classList.add("hidden"); stopLoop(); state.battle++; state.paused = false; if (state.mode === "rogue") showScreen("map"); else showScreen("title"); };
     const menu = el("div", "slots"); [["전투 방법", "book", () => openGuide(again)], ["설정", "gear", () => openSettings(again)], [state.mode === "rogue" ? "지도로 물러나기" : "그만두기", "flag", leave]].forEach(([t, i, f]) => { const b = el("button", "btn btn-stone tall", `${I.ui(i)}${t}`); b.onclick = () => { closeModal(); f(); }; menu.append(b); });
     openModal({ title: "잠시 멈춤", desc: state.mode === "rogue" ? "물러나면 이 전투를 처음부터 다시 합니다. 깎인 성벽은 그대로입니다." : "", body: [menu], x: back, actions: [{ label: "계속하기", cls: "btn-gold", icon: "play", go: back }] });
   }
@@ -671,8 +757,10 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden && inBattle()) pause(); });
 
   $("lane-marks").innerHTML = "<i></i>".repeat(6); FX.init($("fx"));
-  Puzzle.init({ meta, saveMeta, openModal, closeModal, openSettings, showScreen, A, FX, I, ART, SKINS });
+  Puzzle.init({ meta, saveMeta, openModal, closeModal, openSettings, showScreen, openRank, A, FX, I, ART, SKINS });
   initTitle(); saveMeta(); showScreen("title");
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
-  window.PLGame = { openRank, record, LEVEL, state, meta, launchStage, startRun, trySwap, findHint, findRuns, showScreen, useHero, win, sweep }; // 시험용
+  // 시험용 통로는 내 컴퓨터에서 열었을 때만. 공개 주소에서는 안쪽 함수도 감춘다
+  if (location.protocol === "file:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.PLGame = { openRank, record, LEVEL, DIFF, state, meta, launchStage, startRun, startLesson, cleanMeta, cleanRun, trySwap, findHint, findRuns, showScreen, useHero, win, sweep };
+  else ["PLPuzzle", "PLRank", "PLData"].forEach((k) => { try { delete window[k]; } catch {} });
 })();
