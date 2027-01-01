@@ -52,11 +52,13 @@
       cl: { e: stage(obj(cl.e)), n: stage(raw.cl ? obj(cl.n) : { max: raw.classicMax, stars: raw.stars }), h: stage(obj(cl.h)) },
       totalWins: int(raw.totalWins, 0, 9999999, 0), sGrades: int(raw.sGrades, 0, 9999999, 0), ultCount: int(raw.ultCount, 0, 9999999, 0),
       ach: Array.isArray(raw.ach) ? [...new Set(raw.ach.filter((x) => typeof x === "string" && /^[a-z0-9_]{1,20}$/.test(x)))].slice(0, 40) : [],
-      nick: typeof raw.nick === "string" ? raw.nick.replace(/[<>&"]/g, "").slice(0, 12) : "", best: pickMap(raw.best, isBoard, score), sent: pickMap(raw.sent, isBoard, score),
+      nick: typeof raw.nick === "string" ? cleanNick(raw.nick) : "", best: pickMap(raw.best, isBoard, score), sent: pickMap(raw.sent, isBoard, score),
       seen: Array.isArray(raw.seen) ? [...new Set(raw.seen.filter((x) => typeof x === "string" && /^[ab][0-4][a-z]{1,10}$/.test(x)))].slice(0, 120) : [], // 이미 본 이야기
       dp: dailyOf(raw.dp)
     };
   }
+  // 닉네임: 안 보이는 글자·방향 바꾸는 글자를 빼고, 이모지가 반으로 잘리지 않게 12자까지
+  function cleanNick(t) { let out = ""; for (const ch of String(t).normalize("NFC").replace(/[\p{C}\p{Zl}\p{Zp}\u115F\u1160\u3164\uFFA0\u2800<>&"]/gu, "").replace(/\s+/g, " ").trim()) { if (out.length + ch.length > 12) break; out += ch; } return /[\p{L}\p{N}\p{P}\p{S}]/u.test(out) ? out.trim() : ""; }
   function loadMeta() { let raw = {}; try { raw = JSON.parse(store.get(SAVE_KEY) || "{}"); } catch {} return cleanMeta(raw); }
   const meta = loadMeta();
   const ACH_LIST = [
@@ -137,7 +139,7 @@
   }
   $("story-skip").onclick = () => { if (talk) { A.ui(); talk.end(); } };
   $("story").onclick = (e) => { if (talk && e.target.closest("#story-skip") === null) talk.next(); };
-  addEventListener("keydown", (e) => { if (!talk) return; e.stopImmediatePropagation(); if (e.key === "Escape") { e.preventDefault(); talk.end(); } else if ((e.key === " " || e.key === "Enter") && !e.repeat && document.activeElement !== $("story-skip")) { e.preventDefault(); talk.next(); } }, true);
+  addEventListener("keydown", (e) => { if (!talk) return; e.stopImmediatePropagation(); if (e.key === "Escape") { e.preventDefault(); talk.end(); } else if (e.key === "Tab") { e.preventDefault(); $(document.activeElement === $("story-next") ? "story-skip" : "story-next").focus(); } else if ((e.key === " " || e.key === "Enter") && !e.repeat && document.activeElement !== $("story-skip")) { e.preventDefault(); talk.next(); } }, true);
   function tell(kind, done) { // 같은 장을 같은 대장으로 이미 봤으면 건너뜀
     const a = state.actIdx, [h, k] = state.heroes, key = kind + a + h.id; if (meta.seen.includes(key)) return done && done(); meta.seen.push(key); saveMeta();
     say(kind === "a" ? [{ text: Story.act[a] }, { who: h.id, text: Story.lead[h.id][a] }, { who: k.id, text: Story.lead[k.id][a] }] : [{ who: "boss", text: Story.boss[a] }, { who: h.id, text: Story.cry[h.id] }], done);
@@ -145,17 +147,22 @@
 
   // ===== 창 =====
   let onX = null;
-  function closeModal() { $("modal").classList.add("hidden"); onX = null; }
+  let from = null; // 창을 열기 전에 초점이 있던 곳
+  function closeModal() {
+    $("modal").classList.add("hidden"); onX = null; const f = from; from = null;
+    if (inBattle()) bd.focus({ preventScroll: true }); else if (f && f.isConnected && f.offsetParent) f.focus({ preventScroll: true }); else if (document.activeElement) document.activeElement.blur();
+  }
+  const inSheet = () => [...$("sheet").querySelectorAll("button, input")].filter((x) => !x.disabled && x.offsetParent);
   // o: {title, desc, body:[노드], actions:[{label,cls,go,icon}], x:닫기 함수, wide, layout:"grid"|"trio"}
   function openModal(o) {
-    const keep = modalOpen() && o.keep ? $("modal-body").scrollTop : 0;
+    const keep = modalOpen() && o.keep ? $("modal-body").scrollTop : 0, act = document.activeElement, spot = o.keep ? inSheet().indexOf(act) : -1; if ($("modal").classList.contains("hidden")) from = act;
     if (!o.keep) A.open();
     $("sheet").className = "sheet" + (o.wide ? " wide" : "");
     $("modal-title").textContent = o.title; $("modal-desc").innerHTML = o.desc || "";
     const b = $("modal-body"); b.className = "sheet-body " + (o.layout || ""); b.replaceChildren(...(o.body || [])); b.classList.toggle("hidden", !(o.body || []).length);
     $("modal-actions").replaceChildren(...(o.actions || []).map((a) => { const n = el("button", "btn " + (a.cls || "btn-stone"), (a.icon ? I.ui(a.icon) : "") + a.label); n.onclick = () => { A.ui(); if (!a.stay) closeModal(); a.go && a.go(); }; return n; }));
     onX = o.x || null; $("modal-x").classList.toggle("hidden", !onX);
-    $("modal").classList.remove("hidden"); b.scrollTop = keep;
+    $("modal").classList.remove("hidden"); ((spot >= 0 && inSheet()[spot]) || $("sheet")).focus({ preventScroll: true }); b.scrollTop = keep;
   }
   $("modal-x").innerHTML = I.ui("close");
   $("modal-x").onclick = () => { const f = onX; A.close(); closeModal(); f && f(); };
@@ -306,7 +313,7 @@
     const tabs = el("div", "slots four full");
     [["day", "오늘"], ["run", "원정"], ["def", "방어전"], ["pz", "퍼즐"]].forEach(([k, t]) => { const n = el("button", "slot" + (k === tab ? " sel" : ""), t); n.onclick = () => openRank(k, back, d); tabs.append(n); });
     const list = el("ol", "rank full", "<li class='none'>불러오는 중입니다.</li>"), mine = el("div", "rank-me full"), s = myScore(b);
-    const load = () => Rank.top(b).then((rows) => { if (seq !== rankSeq) return; list.innerHTML = rows.length ? rows.map((r, i) => `<li><i>${i + 1}</i><b>${esc(r.n)}</b><span>${scoreText(b, r.s)}</span></li>`).join("") : "<li class='none'>아직 올라온 기록이 없습니다.</li>"; })
+    const load = () => Rank.top(b).then((rows) => { if (seq !== rankSeq) return; list.innerHTML = rows.length ? rows.map((r, i) => `<li><i>${i + 1}</i><b>${esc(cleanNick(r.n) || "이름 없음")}</b><span>${scoreText(b, r.s)}</span></li>`).join("") : "<li class='none'>아직 올라온 기록이 없습니다.</li>"; })
       .catch(() => { if (seq === rankSeq) list.innerHTML = "<li class='none'>순위를 불러오지 못했습니다. 인터넷 연결을 확인하세요.</li>"; });
     if (!s) mine.innerHTML = "<p>아직 올릴 기록이 없습니다.</p>";
     else if ((meta.sent[b] || 0) >= s) mine.innerHTML = `<p>내 최고 기록 ${scoreText(b, s)} (올렸습니다)</p>`;
@@ -315,7 +322,7 @@
       const input = mine.querySelector("input"), btn = mine.querySelector("button");
       input.value = meta.nick;
       const send = () => {
-        const n = input.value.replace(/[<>&"]/g, "").trim().slice(0, 12); if (!n) return A.invalid(); btn.disabled = true;
+        const n = cleanNick(input.value); input.value = n; if (!n) { A.invalid(); return toast("<span>보이는 글자로 닉네임을 적어 주세요.</span>"); } btn.disabled = true;
         Rank.post(b, { n, s }).then(() => { meta.nick = n; meta.sent[b] = s; saveMeta(); A.buy(); if (seq === rankSeq) openRank(tab, back, d); })
           .catch((e) => { btn.disabled = false; toast(`<span>${e && e.message === "403" ? "순위 서버가 이 기록을 받지 않았습니다. 조금 뒤에 다시 올려 주세요." : "올리지 못했습니다. 인터넷 연결을 확인하세요."}</span>`); });
       };
@@ -722,7 +729,7 @@
   }
   addEventListener("keydown", (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (modalOpen()) { if (ev.key === "Escape" && onX) $("modal-x").onclick(); return; }
+    if (modalOpen()) { if (ev.key === "Escape" && onX) $("modal-x").onclick(); if (ev.key === "Tab") { const L = inSheet(), at = L.indexOf(document.activeElement); if (L.length && (at < 0 || at === (ev.shiftKey ? 0 : L.length - 1))) { ev.preventDefault(); L[ev.shiftKey ? L.length - 1 : 0].focus(); } } return; }
     if (!inBattle()) return; const k = ev.key, D = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
     if (k === "Escape" || k.toLowerCase() === "p") { ev.preventDefault(); return pause(); } if (k.toLowerCase() === "f") return $("btn-speed").click(); if ("123".includes(k)) return $("hero-bar").children[k - 1]?.click();
     if (D) { ev.preventDefault(); if (blocked()) return; const p = state.cursor || state.selected || { r: 2, c: 2 }, first = !state.cursor && !state.selected, u = first ? p.r : p.r + D[0], v = first ? p.c : p.c + D[1]; if (u < 0 || u > 5 || v < 0 || v > 5) return; if (state.selected) { const s = state.selected; state.selected = null; state.cursor = { r: u, c: v }; marks(); lanes(); return trySwap(s.r, s.c, u, v); } state.cursor = { r: u, c: v }; lanes([v]); marks(); }
