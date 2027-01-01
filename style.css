@@ -400,4 +400,12 @@ button.card { box-shadow: 0 3px 0 #a9732a, 0 3px 0 2px var(--ink); margin-bottom
 .sheet-body:not(.grid):not(.trio) { grid-template-columns: minmax(0, 1fr); } .sheet-body > .seed input { width: 100%; }
 .lesson .btn.btn-flat { color: #f4efdf; background: #2b3f4a; }
 .board.guide .tile:not(.hint) { opacity: .38; } .board.guide .tile.hint { z-index: 3; } .board.guide .tile.hint::after { content: ""; position: absolute; inset: 3%; border: 3px solid #fff3b0; border-radius: 12px; }
-.tile .crest { width: calc(var(--cell) * .93); height: calc(var(--cell) * .93); }
+/* 원정·방어전 판: 전술 퍼즐처럼 네모 칸 없이 땅 위에 병사가 섬 */
+.board { --g1: #a9c66a; --g2: #9dbb60; background: conic-gradient(var(--g1) 25%, var(--g2) 0 50%, var(--g1) 0 75%, var(--g2) 0) 0 0 / calc(var(--cell) * 2) calc(var(--cell) * 2); }
+.board[data-act="1"] { --g1: #cfa35a; --g2: #c5984f; } .board[data-act="2"] { --g1: #e3a65c; --g2: #d99b51; } .board[data-act="3"] { --g1: #c3e2ee; --g2: #b5d8e7; } .board[data-act="4"] { --g1: #5a4450; --g2: #513d48; }
+.tile::before { content: ""; position: absolute; left: 20%; right: 20%; bottom: 1%; height: 13%; border-radius: 50%; background: rgba(0, 0, 0, .28); }
+.tile > span { position: absolute; inset: 0; display: block; transform-origin: 50% 90%; }
+.tile .crest { position: absolute; left: -4%; bottom: 0; width: 108%; height: 102%; object-fit: contain; object-position: bottom; }
+.tile.cur::before, .tile.sel::before { inset: 1px; height: auto; border-radius: 9px; background: rgba(255, 247, 176, .6); }
+.tile.hint::before { left: 4%; right: 4%; height: 30%; background: radial-gradient(ellipse, #fff 0 45%, rgba(255, 255, 255, .45) 65%, transparent 72%); }
+.tile.sel, .tile.hint { z-index: 8 !important; } .tile.gone { z-index: 9 !important; }

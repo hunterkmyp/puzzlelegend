@@ -432,7 +432,7 @@
     stopLoop(); FX.clear(); state.battle++; state.over = false;
     Object.assign(state, { enemies: [], combo: 1, maxCombo: 1, time: 0, weakCol: -1, locked: new Set(), bossTick: 0, burnTick: 0, selected: null, cursor: null, busy: false, gap: false, waveIdx: 0, paused: false });
     ["enemies-layer", "pop-layer", "banners"].forEach((i) => $(i).replaceChildren()); $("combo").className = "combo"; $("danger").className = "danger";
-    showScreen("battle"); A.startBGM(kindTrack);
+    bd.dataset.act = state.actIdx; showScreen("battle"); A.startBGM(kindTrack);
     FX.setAct(state.actIdx, () => { const b = $("battlefield").getBoundingClientRect(), o = $("fx").getBoundingClientRect(); return { x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height }; });
     $("hud-act").textContent = state.mode === "lesson" ? "연습" : state.mode === "classic" ? `${state.actIdx + 1}장 ${((state.classicStage - 1) % 10) + 1}단계` : theAct().short;
   }
@@ -634,7 +634,7 @@
   // ===== 퍼즐 판 =====
   const crestImg = {}; UNIT_TYPES.forEach((t) => { crestImg[t] = new Image(); crestImg[t].src = I.crestURL[t]; });
   const bd = $("board");
-  function place(n, r, c) { n.style.transform = `translate(${c * 100}%, ${r * 100}%)`; }
+  function place(n, r, c) { n.style.zIndex = r + 1; n.style.transform = `translate(${c * 100}%, ${r * 100}%)`; }
   function newTile(type, r, c) { const n = el("div", "tile", `<span>${I.crest(type)}</span>`); place(n, r, c); bd.append(n); return n; }
   function initBoard(fixed) {
     const b = []; let tries = 0;
