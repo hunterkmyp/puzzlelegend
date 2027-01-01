@@ -100,7 +100,7 @@ window.PLScene = (function () {
 })();
 
 window.PLFX = (function () {
-  let cv, c, W = 0, H = 0, dpr = 1, ps = [], shots = [], raf = 0, last = 0, act = -1, amb = [], calm = false;
+  const INK = "#1c1410"; let cv, c, W = 0, H = 0, dpr = 1, ps = [], shots = [], raf = 0, last = 0, act = -1, amb = [], calm = false;
   const COL = { infantry: ["#fff3d6", "#ffb45c"], knight: ["#ffffff", "#5aa2ff"], archer: ["#fff6dc", "#74e08a"], berserk: ["#ffd04a", "#ff5a30"], mage: ["#fff", "#b77dff"], healer: ["#fffbe0", "#5fe0a0"], enemy: ["#e2b8ff", "#7a2ec0"], ice: ["#fff", "#9fe4ff"], fire: ["#ffe28a", "#ff5a20"], bolt: ["#fffbd0", "#ffe24a"], wave: ["#eaffff", "#3fb4e8"], dark: ["#cfe8ff", "#3a5fc0"], gold: ["#fffbe0", "#ffc83a"] };
   function init(el) { cv = el; c = cv.getContext("2d"); resize(); calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches; }
   function resize() { if (!cv) return; const b = cv.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = b.width; H = b.height; cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr); }
@@ -121,7 +121,11 @@ window.PLFX = (function () {
     raf = 0; const dt = Math.min(0.05, (now - last) / 1000); last = now; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     if (act >= 0 && field) { const b = field(); amb.forEach((p) => { p.p += dt * 2; const up = act === 2; p.y += (up ? -1 : 1) * p.v * dt * (act === 3 ? 0.4 : 1.6); p.x += Math.sin(p.p) * 0.02 * dt + (act === 4 ? 0.03 : 0.015) * dt; if (p.y > 1) p.y = 0; if (p.y < 0) p.y = 1; if (p.x > 1) p.x = 0; const x = b.x + p.x * b.w, y = b.y + p.y * b.h; c.globalAlpha = 0.75; c.fillStyle = ["#c58cf0", "#f08a30", "#ffb648", "#f2fff6", "#d6cfe0"][act]; c.beginPath(); if (act < 2) c.ellipse(x, y, p.s * 1.3, p.s * 0.6, p.p, 0, 7); else c.arc(x, y, p.s * 0.5, 0, 7); c.fill(); }); c.globalAlpha = 1; }
     shots = shots.filter((s) => { s.t += dt; if (s.t < 0) return true; const k = Math.min(1, s.t / s.d), e = k * k, x = s.x0 + (s.x1 - s.x0) * e, y = s.y0 + (s.y1 - s.y0) * e; ps.push({ x, y, vx: 0, vy: 0, g: 0, l: 0.2, t: 0, s: s.size * 0.24, c: COL[s.kind][1] });
-      if (s.img && s.img.complete && s.img.naturalWidth) c.drawImage(s.img, x - s.size / 2, y - s.size / 2, s.size, s.size); else { c.fillStyle = COL[s.kind][0]; c.beginPath(); c.arc(x, y, s.size * 0.3, 0, 7); c.fill(); }
+      if (s.img && s.img.complete && s.img.naturalWidth) c.drawImage(s.img, x - s.size / 2, y - s.size / 2, s.size, s.size); else { const [a0, a1] = COL[s.kind], z = s.size; c.save(); c.translate(x, y); c.rotate(Math.atan2(s.y1 - s.y0, s.x1 - s.x0)); c.lineCap = "round";
+        if (s.kind === "archer") { c.strokeStyle = INK; c.lineWidth = z * 0.17; c.beginPath(); c.moveTo(-z * 0.6, 0); c.lineTo(z * 0.5, 0); c.stroke(); c.strokeStyle = a1; c.lineWidth = z * 0.08; c.stroke(); c.fillStyle = "#fff"; c.strokeStyle = INK; c.lineWidth = z * 0.05; c.beginPath(); c.moveTo(z * 0.72, 0); c.lineTo(z * 0.38, -z * 0.17); c.lineTo(z * 0.38, z * 0.17); c.closePath(); c.fill(); c.stroke(); }
+        else if (s.kind === "infantry" || s.kind === "knight" || s.kind === "berserk") { c.beginPath(); c.arc(-z * 0.3, 0, z * 0.72, -1.05, 1.05); c.quadraticCurveTo(z * 0.2, 0, -z * 0.3 + z * 0.72 * Math.cos(-1.05), z * 0.72 * Math.sin(-1.05)); c.closePath(); c.fillStyle = a0; c.fill(); c.strokeStyle = a1; c.lineWidth = z * 0.09; c.stroke(); }
+        else { c.fillStyle = a1; c.beginPath(); c.arc(0, 0, z * 0.36, 0, 7); c.fill(); c.fillStyle = a0; c.beginPath(); c.arc(0, 0, z * 0.2, 0, 7); c.fill(); }
+        c.restore(); }
       if (k >= 1) { if (s.done) s.done(); return false; } return true; });
     ps = ps.filter((p) => { p.t += dt; const k = p.t / p.l; if (k >= 1) return false; c.globalAlpha = 1 - k;
       if (p.ring) { c.strokeStyle = p.c; c.lineWidth = 6 * (1 - k); c.beginPath(); c.arc(p.x, p.y, p.R * (0.2 + 0.8 * Math.sqrt(k)), 0, 7); c.stroke(); }

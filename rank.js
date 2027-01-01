@@ -3,7 +3,7 @@
 'use strict';
 /* KEY(웹 API 키): 비밀번호가 아니라 어느 프로젝트인지 알리는 공개 값.
    비어 있으면 로그인 없이 올리고(firestore.rules), 채우면 익명 로그인 뒤 한 브라우저에 기록 하나씩 올린다(firestore.secure.rules). */
-const KEY = '';
+const KEY = 'AIzaSyD_j5CG126PbGQnisPd3zOjJiDvKxjt0yo';
 const DOCS = 'projects/puzzlelegend-fbcf4/databases/(default)/documents', BASE = 'https://firestore.googleapis.com/v1/' + DOCS, WHO = 'pl_melis_rank_v1';
 /* board(순위판 이름): 'run' 'runE' 'runH' 원정, 'def' 'defE' 'defH' 방어전, 'pz' 퍼즐 별, 'day261226' 오늘의 원정 */
 async function call(url, body, token, form) {

@@ -409,3 +409,32 @@ button.card { box-shadow: 0 3px 0 #a9732a, 0 3px 0 2px var(--ink); margin-bottom
 .tile.cur::before, .tile.sel::before { inset: 1px; height: auto; border-radius: 9px; background: rgba(255, 247, 176, .6); }
 .tile.hint::before { left: 4%; right: 4%; height: 30%; background: radial-gradient(ellipse, #fff 0 45%, rgba(255, 255, 255, .45) 65%, transparent 72%); }
 .tile.sel, .tile.hint { z-index: 8 !important; } .tile.gone { z-index: 9 !important; }
+/* 병사 동작: 준비(_w) → 치기(_s). 동작 그림은 260x240, 선 그림(200x200)과 키가 같음 */
+.tile.pose .crest { left: -21.6%; width: 143%; height: 124%; bottom: 0; }
+.tile.wind > span { animation: pl-wind .1s ease-out forwards; } .tile.strike { z-index: 9 !important; } .tile.strike > span { animation: pl-strike .23s ease-out forwards; }
+.pz-man.pose img { left: -25%; width: 150%; height: 142%; object-fit: contain; object-position: bottom; animation: none; }
+.pz-man.wind img { animation: pl-wind .1s ease-out forwards; } .pz-man.strike { animation: none; } .pz-man.strike img { animation: pl-strike .23s ease-out forwards; }
+@keyframes pl-wind { to { transform: translateY(5%) scale(1.02, .95); } }
+@keyframes pl-strike { 0% { transform: none; } 40% { transform: translateY(-20%) scale(1.14); filter: brightness(1.18); } 72% { transform: translateY(-14%) scale(1.08); opacity: 1; } 100% { transform: translateY(-34%) scale(.9); opacity: 0; } }
+/* 원정 장애물 */
+.tile.fire::after, .demo.fire1::after { content: ""; position: absolute; left: 6%; right: 6%; bottom: 0; height: 74%; background: radial-gradient(ellipse at 50% 100%, rgba(255, 224, 110, .95) 0 22%, rgba(255, 138, 42, .85) 48%, rgba(217, 69, 42, .55) 66%, transparent 74%); clip-path: polygon(0 100%, 4% 52%, 16% 70%, 26% 22%, 38% 58%, 52% 0, 63% 52%, 76% 20%, 85% 66%, 96% 44%, 100% 100%); transform-origin: 50% 100%; animation: pz-fire .5s ease-in-out infinite alternate; }
+.demo.fire1 { position: relative; font-size: 46px; }
+.board-wrap { position: relative; }
+.bd-wind { position: absolute; left: 6px; right: 6px; margin-top: 6px; height: var(--cell); z-index: 12; pointer-events: none; color: #7a4a1c; border-block: 2px dashed rgba(122, 74, 28, .55); background: linear-gradient(90deg, rgba(255, 240, 200, .24), transparent 22% 78%, rgba(255, 240, 200, .24)); }
+.bd-wind.hidden { display: none; }
+.bd-wind svg { position: absolute; left: 2px; top: 2px; width: calc(var(--cell) * .38); } .bd-wind b { position: absolute; right: 2px; top: 2px; min-width: 22px; height: 22px; border-radius: 11px; border: 2px solid var(--ink); background: #fff6dc; color: var(--ink); font-size: 13px; line-height: 18px; text-align: center; }
+.bd-wind.soon b { background: #ff8a5a; }
+/* 이야기 */
+.story { position: absolute; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; padding: 10px; background: linear-gradient(rgba(20, 14, 12, .1), rgba(20, 14, 12, .7)); cursor: pointer; }
+.story.hidden { display: none; }
+.story-box { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: start; width: min(100%, 720px); padding: 14px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); color: var(--ink); }
+#story-face { width: 92px; height: 115px; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; background: #e2c48c; } #story-face.hidden { display: none; } #story-face img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; border: 0; } #story-face.boss { background: #3b3348; } #story-face.boss img { object-fit: contain; }
+#story-face.hidden + .story-say { grid-column: 1 / -1; } .story-say { min-height: 84px; }
+.story-say b { display: block; font-size: 18px; margin-bottom: 4px; } .story-say b:empty { display: none; } .story-say p { margin: 0; font-size: 17px; line-height: 1.55; word-break: keep-all; }
+.story-act { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; } .story-act .btn { min-height: 44px; min-width: 104px; }
+@media (max-height: 480px) { #story-face { width: 74px; height: 92px; } .story-say { min-height: 60px; } .story-say p { font-size: 15.5px; } .story-box { padding: 10px 12px; } }
+/* 오늘의 퍼즐 */
+.pz-day { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 10px 14px; text-align: left; border: 3px solid var(--ink); border-radius: 12px; background: #f6b52f; color: var(--ink); font: inherit; cursor: pointer; }
+.pz-day b { font-size: 17px; } .pz-day span { grid-column: 1; font-size: 13.5px; } .pz-day em { grid-column: 2; grid-row: 1 / 3; align-self: center; font-style: normal; font-weight: 700; } .pz-day.done { background: #fffaf0; }
+@media (prefers-reduced-motion: reduce) { .tile.fire::after { animation: none; } .tile.strike > span, .pz-man.strike img { animation-name: pl-fade; } @keyframes pl-fade { to { opacity: 0; } } }
+#pz-num.day { font-size: 17px; white-space: nowrap; }

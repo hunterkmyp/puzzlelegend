@@ -113,6 +113,7 @@
 
       <div class="board-wrap" id="board-wrap">
         <div id="board" class="board" tabindex="0" aria-label="퍼즐 판"></div>
+        <div id="bd-wind" class="bd-wind hidden"><svg viewBox="0 0 30 20" aria-hidden="true"><path d="M2 6h18q5 0 5-3M2 11h24M2 16h16q5 0 5 3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><b></b></div>
       </div>
 
       <div id="hero-bar" class="hero-bar"></div>
@@ -145,6 +146,9 @@
     </section>
 
     <!-- 4. 두루마리 창 -->
+    <div id="story" class="story hidden" role="dialog" aria-modal="true" aria-labelledby="story-text">
+      <div class="story-box"><div id="story-face"></div><div class="story-say"><b id="story-name"></b><p id="story-text"></p></div><div class="story-act"><button id="story-skip" class="btn btn-stone">건너뛰기</button><button id="story-next" class="btn btn-gold">다음</button></div></div>
+    </div>
     <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="sheet" id="sheet">
         <div class="sheet-head">
@@ -160,7 +164,6 @@
   </div>
 
   <script src="art.js"></script>
-  <script src="sfx.js"></script>
   <script src="audio.js"></script>
   <script src="data.js"></script>
   <script src="soldiers.js"></script>
@@ -169,6 +172,8 @@
   <script src="rank.js"></script>
   <script src="puzzle-core.js"></script>
   <script src="puzzle-levels.js"></script>
+  <script src="puzzle-daily.js"></script>
+  <script src="story.js"></script>
   <script src="puzzle.js"></script>
   <script src="game.js"></script>
 <script src="pwa.js"></script>

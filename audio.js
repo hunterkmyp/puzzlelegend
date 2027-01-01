@@ -280,10 +280,11 @@ window.PLAudio = (function () {
   });
 
   // ===== 효과음 =====
-  const raw = window.PLSfxData || {}, smp = {};
+  const smp = {}; // 효과음 자료(sfx.js)는 첫 화면이 뜬 뒤에 받음
+  addEventListener("load", () => setTimeout(() => { const n = document.createElement("script"); n.src = "sfx.js"; document.body.append(n); }, 300));
   function sample(k) {
     if (smp[k]) return smp[k];
-    if (!raw[k]) return null;
+    const raw = window.PLSfxData; if (!raw || !raw[k]) return null;
     // 16비트 모노 WAV 를 직접 풀기 (디코딩을 기다리지 않아 첫 소리도 늦지 않음)
     const bin = atob(raw[k]), n = bin.length, u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
     const v = new DataView(u.buffer); let p = 12, rate = 24000;
@@ -443,7 +444,7 @@ window.PLAudio = (function () {
   api.warm = function () {
     if (!ctx) return; const jobs = [];
     Object.keys(INST).forEach((k) => INST[k].roots.forEach((r) => jobs.push(() => voiceBuf(k, r))));
-    Object.keys(HITS).forEach((k) => jobs.push(() => hitBuf(k))); Object.keys(raw).forEach((k) => jobs.push(() => sample(k)));
+    Object.keys(HITS).forEach((k) => jobs.push(() => hitBuf(k))); Object.keys(window.PLSfxData || {}).forEach((k) => jobs.push(() => sample(k)));
     (function next() { const j = jobs.shift(); if (j) { j(); setTimeout(next, 12); } })();
   };
   return api;
