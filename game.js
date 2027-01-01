@@ -836,7 +836,12 @@
   $("btn-pause").onclick = pause;
   $("btn-speed").onclick = () => { state.speed = state.speed === 1 ? 2 : 1; $("btn-speed").classList.toggle("on", state.speed === 2); A.ui(); };
   $("btn-map-home").onclick = () => { A.ui(); showScreen("title"); toast("<span>원정은 저장되었습니다. 첫 화면에서 이어 갈 수 있습니다.</span>"); };
-  document.addEventListener("visibilitychange", () => { if (document.hidden && inBattle()) pause(); });
+  // 싸우다 창을 닫아도 깎인 성벽은 그대로 남게 저장
+  function keepHp() { if (state.mode !== "rogue" || state.over || !inBattle()) return; try { const r = JSON.parse(store.get(RUN_KEY) || "null"); if (r && r.seedStr === state.seedStr) { r.hp = Math.max(1, Math.min(r.hp, state.hp)); store.set(RUN_KEY, JSON.stringify(r)); } } catch {} }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { keepHp(); if (inBattle()) pause(); } });
+  addEventListener("pagehide", keepHp);
+  // 창을 두 개 열었을 때 다른 창이 저장한 기록을 바로 받아, 서로 덮어쓰지 않게
+  addEventListener("storage", (e) => { if (e.key !== SAVE_KEY && e.key !== RUN_KEY) return; if (e.key === SAVE_KEY && e.newValue) Object.assign(meta, loadMeta()); if (screens.title.classList.contains("active")) renderTitle(); });
 
   $("lane-marks").innerHTML = "<i></i>".repeat(6); FX.init($("fx"));
   Puzzle.init({ meta, saveMeta, openModal, closeModal, openSettings, showScreen, openRank, shareBtn, warmArt, dayKey, A, FX, I, ART, SKINS });

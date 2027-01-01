@@ -6,8 +6,8 @@ window.PLAudio = (function () {
   try {
     const s = JSON.parse(localStorage.getItem(VOL_KEY) || "{}");
     if (typeof s.muted === "boolean") muted = s.muted;
-    if (typeof s.bgmVol === "number") bgmVol = s.bgmVol;
-    if (typeof s.sfxVol === "number") sfxVol = s.sfxVol;
+    if (typeof s.bgmVol === "number") bgmVol = Math.min(1, Math.max(0, s.bgmVol));
+    if (typeof s.sfxVol === "number") sfxVol = Math.min(1, Math.max(0, s.sfxVol));
   } catch {}
   function save() { try { localStorage.setItem(VOL_KEY, JSON.stringify({ muted, bgmVol, sfxVol })); } catch {} }
 
