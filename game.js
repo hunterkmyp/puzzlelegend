@@ -309,9 +309,10 @@
   }
   let rankSeq = 0;
   function openRank(tab = "day", back, d = meta.diff) {
-    A.ui(); const b = { day: dayKey(), run: "run" + DIFF[d].tag, def: "def" + DIFF[d].tag, pz: "pz" }[tab], seq = ++rankSeq;
+    A.ui(); const old = /^day\d{6}$/.test(tab) && tab !== dayKey() ? tab : ""; if (!old && tab.startsWith("day")) tab = "day"; // 자정을 넘긴 오늘의 원정은 출발한 날의 순위판
+    const b = old || { day: dayKey(), run: "run" + DIFF[d].tag, def: "def" + DIFF[d].tag, pz: "pz" }[tab], seq = ++rankSeq;
     const tabs = el("div", "slots four full");
-    [["day", "오늘"], ["run", "원정"], ["def", "방어전"], ["pz", "퍼즐"]].forEach(([k, t]) => { const n = el("button", "slot" + (k === tab ? " sel" : ""), t); n.onclick = () => openRank(k, back, d); tabs.append(n); });
+    [["day", "오늘"], ["run", "원정"], ["def", "방어전"], ["pz", "퍼즐"]].forEach(([k, t]) => { const n = el("button", "slot" + (k === tab || (old && k === "day") ? " sel" : ""), t); n.onclick = () => openRank(k, back, d); tabs.append(n); });
     const list = el("ol", "rank full", "<li class='none'>불러오는 중입니다.</li>"), mine = el("div", "rank-me full"), s = myScore(b);
     const load = () => Rank.top(b).then((rows) => { if (seq !== rankSeq) return; list.innerHTML = rows.length ? rows.map((r, i) => `<li><i>${i + 1}</i><b>${esc(cleanNick(r.n) || "이름 없음")}</b><span>${scoreText(b, r.s)}</span></li>`).join("") : "<li class='none'>아직 올라온 기록이 없습니다.</li>"; })
       .catch(() => { if (seq === rankSeq) list.innerHTML = "<li class='none'>순위를 불러오지 못했습니다. 인터넷 연결을 확인하세요.</li>"; });
@@ -328,7 +329,7 @@
       };
       btn.onclick = send; input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") send(); };
     }
-    openModal({ title: "온라인 순위", desc: "", body: [tabs, ...(tab === "run" || tab === "def" ? [diffRow(d, (k) => openRank(tab, back, k))] : []), list, mine], x: back || (() => {}) });
+    openModal({ title: "온라인 순위", desc: old ? `${+old.slice(5, 7)}월 ${+old.slice(7)}일 원정의 순위입니다.` : "", body: [tabs, ...(tab === "run" || tab === "def" ? [diffRow(d, (k) => openRank(tab, back, k))] : []), list, mine], x: back || (() => {}) });
     load();
   }
 
@@ -428,7 +429,7 @@
     const n = state.activeNode; if (n) { state.clearedIds.add(n.id); state.lastNodeId = n.id; }
     if (n && n.type === "boss") {
       if (state.actIdx + 1 >= ACTS.length) {
-        record(true); const rb = runBoard().startsWith("run") ? "run" : "day"; store.del(RUN_KEY); meta.bestAct = ACTS.length; meta.metaGold += 80; saveMeta(); A.win(); const card1 = runCard(true);
+        record(true); const rb = runBoard().startsWith("run") ? "run" : runBoard(); store.del(RUN_KEY); meta.bestAct = ACTS.length; meta.metaGold += 80; saveMeta(); A.win(); const card1 = runCard(true);
         return say([{ text: Story.end }, ...state.heroes.slice(0, 2).map((h) => ({ who: h.id, text: Story.last[h.id] }))], () => openModal({ title: "멜리스를 지켜 냈습니다", desc: `말라카르의 그림자가 물러가고 왕성의 시계가 다시 움직입니다. 완주 보상으로 골드 80을 받았습니다.<br>원정 이름: <b>${esc(state.seedStr)}</b>`, body: [Object.assign(new Image(), { src: ART.emblem, style: "width:min(180px,34dvh);justify-self:center" })], actions: [shareBtn(card1), { label: "순위 올리기", go: () => { showScreen("title"); openRank(rb, null, state.diff); } }, { label: "첫 화면으로", cls: "btn-gold", go: () => showScreen("title") }] }));
       }
       state.actIdx++; if (state.actIdx + 1 > meta.bestAct) meta.bestAct = state.actIdx + 1; saveMeta();
@@ -586,7 +587,7 @@
   function shake() { const b = $("battlefield"); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); }
   function lose() {
     state.hp = 0; hud(); stopLoop(); A.lose(); const c = state.mode === "classic"; if (!c) { record(false); store.del(RUN_KEY); }
-    const rb = c ? "def" : runBoard().startsWith("run") ? "run" : "day";
+    const rb = c ? "def" : runBoard().startsWith("run") ? "run" : runBoard();
     openModal({ title: "성벽이 무너졌습니다", desc: c ? "영웅을 바꾸거나 병영에서 병종을 강화하면 더 버틸 수 있습니다." : `${theAct().short}에서 원정이 끝났습니다. 모은 보관 골드는 그대로 남습니다.`,
       actions: c ? [{ label: "첫 화면", go: () => showScreen("title") }, { label: "다시 도전", cls: "btn-gold", go: () => launchStage(state.classicStage, state.diff) }] : [shareBtn(runCard(false)), { label: "순위", go: () => { showScreen("title"); openRank(rb, null, state.diff); } }, { label: "첫 화면", go: () => showScreen("title") }, { label: "새 원정", cls: "btn-gold", go: () => { showScreen("title"); askNewRun(); } }] });
   }
@@ -853,7 +854,7 @@
   $("btn-map-home").onclick = () => { A.ui(); showScreen("title"); toast("<span>원정은 저장되었습니다. 첫 화면에서 이어 갈 수 있습니다.</span>"); };
   // 싸우다 창을 닫아도 깎인 성벽은 그대로 남게 저장
   function keepHp() { if (state.mode !== "rogue" || state.over || !inBattle()) return; try { const r = JSON.parse(store.get(RUN_KEY) || "null"); if (r && r.seedStr === state.seedStr) { r.hp = Math.max(1, Math.min(r.hp, state.hp)); store.set(RUN_KEY, JSON.stringify(r)); } } catch {} }
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { keepHp(); if (inBattle()) pause(); } });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { keepHp(); if (inBattle()) pause(); } else if (screens.title.classList.contains("active")) renderTitle(); }); // 날짜가 바뀌었을 수 있어 다시 그림
   addEventListener("pagehide", keepHp);
   // 창을 두 개 열었을 때 다른 창이 저장한 기록을 바로 받아, 서로 덮어쓰지 않게
   addEventListener("storage", (e) => { if (e.key !== SAVE_KEY && e.key !== RUN_KEY) return; if (e.key === SAVE_KEY && e.newValue) Object.assign(meta, loadMeta()); if (screens.title.classList.contains("active")) renderTitle(); });

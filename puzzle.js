@@ -176,7 +176,7 @@ function lose() {
   H.openModal({ title: '이동을 다 썼습니다', desc: `남은 적 ${st.foes.filter((f) => !f.wall).length}. 세로로 맞추거나 연쇄를 노리면 적게 움직이고 끝낼 수 있습니다.`, actions: [{ label: '판 고르기', go: () => open(n) }, ...(undos && history.length ? [{ label: '한 수 되돌리기', go: undo }] : []), { label: '다시 하기', cls: 'btn-gold', go: () => start(daily ? 'day' : n) }] });
 }
 function undo() {
-  if (busy || !undos || !history.length) return; undos--; st = history.pop(); over = false; token++; sel = hintMove = null; H.A.ui(); build(); hud(); idle();
+  if (busy || !undos || !history.length || (over && C.won(st))) return; undos--; st = history.pop(); over = false; token++; sel = hintMove = null; H.A.ui(); build(); hud(); idle();
 }
 function leave(go) { token++; over = true; busy = false; clearTimeout(hintT); go(); }
 function pause() {
