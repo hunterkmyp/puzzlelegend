@@ -24,7 +24,17 @@
   const heroOf = (id) => HEROES.find((h) => h.id === id);
   const face = (id) => `<img class="face" src="${ART.pr[id]}" alt="" draggable="false">`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
+  // 저장소가 막히거나 가득 차면(시크릿 창 등) 이 창이 열려 있는 동안만 기억해 두고, 첫 화면에서 알린다
+  const mem = new Map();
+  const store = { get(k) { if (mem.has(k)) return mem.get(k); try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } }, del(k) { mem.delete(k); try { localStorage.removeItem(k); } catch {} } };
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // Object.hasOwn 이 없는 구형 아이폰(iOS 15.3 이하)에서도 열리게
+  // 한글 입력 상태에서는 글쇠 이름이 ㅔ, ㄹ 로 오므로 자판 위치로 읽는다
+  const keyOf = (ev) => (/^[ -~]$/.test(ev.key) || !/^Key[A-Z]$/.test(ev.code || "") ? ev.key : ev.code.slice(3)).toLowerCase();
+  // dvh 를 모르는 구형 브라우저: 화면 높이를 재서 대신 넣는다
+  if (!CSS.supports("height", "1dvh")) {
+    const vh = () => document.documentElement.style.setProperty("--vh", innerHeight / 100 + "px"); vh(); addEventListener("resize", vh);
+    fetch("style.css").then((x) => x.text()).then((t) => { const n = document.createElement("style"); n.textContent = t.replace(/([\d.]+)dvh/g, "calc($1 * var(--vh))"); document.head.append(n); dispatchEvent(new Event("resize")); }).catch(() => {});
+  }
   // 받침에 맞는 조사
   const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };
 
@@ -43,7 +53,7 @@
     const isBoard = (k) => /^((run|def)[EH]?|pz|day\d{6})$/.test(k), score = (v) => int(v, 1, 50150, null);
     const stage = (o) => ({ max: int(o.max, 1, 50, 1), stars: pickMap(o.stars, (k) => /^([1-9]|[1-4]\d|50)$/.test(k), (v) => (["S", "A", "B"].includes(v) ? v : null)) });
     return {
-      metaGold: int(raw.metaGold, 0, 9999999, 0), bestAct: int(raw.bestAct, 1, 5, 1), diff: Object.hasOwn(DIFF, raw.diff) ? raw.diff : "n",
+      metaGold: int(raw.metaGold, 0, 9999999, 0), bestAct: int(raw.bestAct, 1, 5, 1), diff: has(DIFF, raw.diff) ? raw.diff : "n",
       unitLv: Object.fromEntries(UNIT_TYPES.map((t) => [t, int(lv[t], 1, 999, 1)])),
       unlockedHeroes: un.length >= 3 ? un : start, selectedHeroIds: sel.length === 3 ? sel : start.slice(0, 3),
       clearedPuzzles: Array.isArray(raw.clearedPuzzles) ? raw.clearedPuzzles.filter((x) => Number.isInteger(x) && x > 0 && x <= 100).slice(0, 100) : [],
@@ -177,6 +187,7 @@
   function renderTitle() {
     $("title-heroes").replaceChildren(...[1, 0, 2].map((i) => { const im = new Image(); im.src = ART.hero[meta.selectedHeroIds[i]]; im.alt = ""; im.draggable = false; return im; }));
     $("title-meta").innerHTML = `${I.art("gold")} 보관 골드 ${meta.metaGold}`;
+    const foot = document.querySelector(".title-foot"); if (mem.size && !$("nosave")) { const n = el("p", "", "이 창에서는 기록이 저장되지 않습니다"); n.id = "nosave"; foot.after(n); } else if (!mem.size && $("nosave")) $("nosave").remove();
     const run = loadRun(); $("btn-resume").classList.toggle("hidden", !run); $("btn-start").classList.toggle("hidden", !!run);
     if (run) $("btn-resume").textContent = `${run.actIdx + 1}장 원정 이어 가기${run.diff === "n" ? "" : ` (${DIFF[run.diff].name})`}`;
     $("btn-classic").innerHTML = `${I.art("castle")}방어전<small>${meta.cl[meta.diff].max} / 50단계</small>`;
@@ -212,7 +223,7 @@
   function askNewRun(name = "") {
     const box = el("div", "seed", `<input id="seed-input" maxlength="14" placeholder="원정 이름 (비워 두면 새 지도)" autocomplete="off" autocapitalize="characters" aria-label="원정 이름">`), input = box.firstChild; input.value = typeof name === "string" ? name : "";
     const go = () => { const v = input.value.trim().toUpperCase(); if (v.startsWith("DAILY")) { A.invalid(); return toast("<span>DAILY로 시작하는 이름은 오늘의 원정에서만 씁니다.</span>"); } closeModal(); startRun(v || "MELIS-" + Math.random().toString(36).slice(2, 6).toUpperCase(), meta.diff); };
-    input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") go(); };
+    input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) go(); };
     const start = el("button", "btn btn-gold", "출발"); start.onclick = () => { A.ui(); go(); };
     openModal({ title: "새 원정", desc: "다섯 지역을 지나 말라카르의 그림자를 막아 내세요. 친구와 같은 이름을 쓰면 같은 지도가 나옵니다.", body: [diffRow(meta.diff, (k) => { const v = input.value; setDiff(k); askNewRun(v); }), box, start], x: () => {} });
   }
@@ -277,7 +288,7 @@
     const a = el("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 20000); toast(`<span>${name} 파일로 저장했습니다.</span>`);
   }
   function importSave() {
-    const f = el("input"); f.type = "file"; f.accept = ".json,application/json"; const bad = () => { A.invalid(); toast("<span>퍼즐 레전드 기록 파일이 아닙니다.</span>"); };
+    const f = el("input"); f.type = "file"; f.accept = ".json,application/json"; f.hidden = true; document.body.append(f); setTimeout(() => f.remove(), 600000); const bad = () => { A.invalid(); toast("<span>퍼즐 레전드 기록 파일이 아닙니다.</span>"); };
     f.onchange = async () => {
       const file = f.files[0]; if (!file) return; if (file.size > 300000) return bad();
       let j; try { j = JSON.parse(await file.text()); } catch { return bad(); } if (!j || j.app !== "puzzlelegend" || !j.meta || typeof j.meta !== "object") return bad();
@@ -327,7 +338,7 @@
         Rank.post(b, { n, s }).then(() => { meta.nick = n; meta.sent[b] = s; saveMeta(); A.buy(); if (seq === rankSeq) openRank(tab, back, d); })
           .catch((e) => { btn.disabled = false; toast(`<span>${e && e.message === "403" ? "순위 서버가 이 기록을 받지 않았습니다. 조금 뒤에 다시 올려 주세요." : "올리지 못했습니다. 인터넷 연결을 확인하세요."}</span>`); });
       };
-      btn.onclick = send; input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") send(); };
+      btn.onclick = send; input.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" && !e.isComposing) send(); };
     }
     openModal({ title: "온라인 순위", desc: old ? `${+old.slice(5, 7)}월 ${+old.slice(7)}일 원정의 순위입니다.` : "", body: [tabs, ...(tab === "run" || tab === "def" ? [diffRow(d, (k) => openRank(tab, back, k))] : []), list, mine], x: back || (() => {}) });
     load();
@@ -348,7 +359,7 @@
     for (let i = 0; i < 6; i++) {
       const row = r.map[i]; if (!Array.isArray(row) || !row.length || row.length > 3 || (i === 5 && row.length !== 1)) return null; const out = [], nx = Array.isArray(r.map[i + 1]) ? r.map[i + 1].length : 0;
       for (let c = 0; c < row.length; c++) {
-        const n = obj(row[c]), type = i === 5 ? "boss" : n.type; if (i < 5 && !Object.hasOwn(LABEL, type)) return null;
+        const n = obj(row[c]), type = i === 5 ? "boss" : n.type; if (i < 5 && !has(LABEL, type)) return null;
         const next = Array.isArray(n.next) ? [...new Set(n.next)].filter((t) => typeof t === "string" && /^\d-\d$/.test(t) && +t[0] === i + 1 && +t[2] < nx) : []; if (i < 5 && !next.length) return null;
         out.push({ id: `${i}-${c}`, type, label: i === 5 ? ACTS[act].boss : i === 0 ? "선봉전" : LABEL[type], next });
       }
@@ -357,7 +368,7 @@
     const ids = new Set(map.flat().map((n) => n.id)), last = ids.has(r.lastNodeId) && +r.lastNodeId[0] === cur - 1 ? r.lastNodeId : null; if (cur && !last) return null;
     const maxHp = num(r.maxHp, 1, 4999, 0), hp = num(r.hp, 0, maxHp, 0); if (!(hp > 0)) return null;
     const w = obj(r.won), wn = map[cur].find((n) => n.id === w.id), won = wn && (cur === 0 || map[cur - 1].find((n) => n.id === last).next.includes(wn.id)) && ["battle", "elite", "boss"].includes(wn.type) && ["S", "A", "B"].includes(w.grade) ? { id: wn.id, grade: w.grade, k: num(w.k, 0, 1, 0), combo: int(w.combo, 1, 99, 1), sec: int(w.sec, 0, 99999, 0), gold: int(w.gold, 0, 65, 0), earn: int(w.earn, 0, 43, 0) } : null;
-    return { v: 1, won, diff: Object.hasOwn(DIFF, r.diff) ? r.diff : "n", seedStr: r.seedStr.slice(0, 20), actIdx: act, currentRow: cur, lastNodeId: last, map, heroes: [...r.heroes], relics: r.relics.filter((id) => RELICS.some((x) => x.id === id)).slice(0, 60), cleared: r.cleared.filter((id) => ids.has(id)), hp, maxHp, gold: int(r.gold, 0, 99999, 0), atkBonus: num(r.atkBonus, 0, 20, 0), energyMult: num(r.energyMult, 0.1, 20, 1), healMult: num(r.healMult, 0.1, 20, 1), comboMult: num(r.comboMult, 0, 20, 0), knockMult: num(r.knockMult, 0.1, 20, 1), bigMatchMult: num(r.bigMatchMult, 0.1, 20, 1) };
+    return { v: 1, won, diff: has(DIFF, r.diff) ? r.diff : "n", seedStr: r.seedStr.slice(0, 20), actIdx: act, currentRow: cur, lastNodeId: last, map, heroes: [...r.heroes], relics: r.relics.filter((id) => RELICS.some((x) => x.id === id)).slice(0, 60), cleared: r.cleared.filter((id) => ids.has(id)), hp, maxHp, gold: int(r.gold, 0, 99999, 0), atkBonus: num(r.atkBonus, 0, 20, 0), energyMult: num(r.energyMult, 0.1, 20, 1), healMult: num(r.healMult, 0.1, 20, 1), comboMult: num(r.comboMult, 0, 20, 0), knockMult: num(r.knockMult, 0.1, 20, 1), bigMatchMult: num(r.bigMatchMult, 0.1, 20, 1) };
   }
   function loadRun() { try { return cleanRun(JSON.parse(store.get(RUN_KEY) || "null")); } catch { return null; } }
   function resumeRun(r) {
@@ -740,7 +751,7 @@
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (modalOpen()) { if (ev.key === "Escape" && onX) $("modal-x").onclick(); if (ev.key === "Tab") { const L = inSheet(), at = L.indexOf(document.activeElement); if (L.length && (at < 0 || at === (ev.shiftKey ? 0 : L.length - 1))) { ev.preventDefault(); L[ev.shiftKey ? L.length - 1 : 0].focus(); } } return; }
     if (!inBattle()) return; const k = ev.key, D = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
-    if (k === "Escape" || k.toLowerCase() === "p") { ev.preventDefault(); return pause(); } if (k.toLowerCase() === "f") return $("btn-speed").click(); if ("123".includes(k)) return $("hero-bar").children[k - 1]?.click();
+    const q = keyOf(ev); if (k === "Escape" || q === "p") { ev.preventDefault(); return pause(); } if (q === "f") return $("btn-speed").click(); if ("123".includes(k)) return $("hero-bar").children[k - 1]?.click();
     if (D) { ev.preventDefault(); if (blocked()) return; const p = state.cursor || state.selected || { r: 2, c: 2 }, first = !state.cursor && !state.selected, u = first ? p.r : p.r + D[0], v = first ? p.c : p.c + D[1]; if (u < 0 || u > 5 || v < 0 || v > 5) return; if (state.selected) { const s = state.selected; state.selected = null; state.cursor = { r: u, c: v }; marks(); lanes(); return trySwap(s.r, s.c, u, v); } state.cursor = { r: u, c: v }; lanes([v]); marks(); }
     else if (k === " " || k === "Enter") { if (document.activeElement && document.activeElement.tagName === "BUTTON" && !state.cursor) return; ev.preventDefault(); if (blocked() || !state.cursor) return; const { r, c } = state.cursor; if (held(r, c)) return nope(r, c); state.selected = state.selected ? null : { r, c }; A.select(); marks(); }
   });
@@ -860,7 +871,7 @@
   addEventListener("storage", (e) => { if (e.key !== SAVE_KEY && e.key !== RUN_KEY) return; if (e.key === SAVE_KEY && e.newValue) Object.assign(meta, loadMeta()); if (screens.title.classList.contains("active")) renderTitle(); });
 
   $("lane-marks").innerHTML = "<i></i>".repeat(6); FX.init($("fx"));
-  Puzzle.init({ meta, saveMeta, openModal, closeModal, openSettings, showScreen, openRank, shareBtn, warmArt, dayKey, A, FX, I, ART, SKINS });
+  Puzzle.init({ meta, saveMeta, openModal, closeModal, openSettings, showScreen, openRank, shareBtn, warmArt, dayKey, keyOf, A, FX, I, ART, SKINS });
   initTitle(); saveMeta(); showScreen("title");
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
   // 시험용 통로는 내 컴퓨터에서 열었을 때만. 공개 주소에서는 안쪽 함수도 감춘다

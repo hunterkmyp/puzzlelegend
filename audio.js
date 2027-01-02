@@ -145,8 +145,16 @@ window.PLAudio = (function () {
       if (!AC) return null;
       build(new AC({ latencyHint: "interactive" }));
     }
-    if (ctx.state !== "running" && !hidden) ctx.resume().catch(() => {});
+    if (ctx.state === "running") stuck = 0;
+    else if (!hidden) { if (!stuck) stuck = Date.now(); ctx.resume().then(() => { stuck = 0; }).catch(() => {}); }
     return ctx;
+  }
+  // 전화 등으로 끊긴 소리 장치가 2.5초 넘게 안 깨어나면 손댈 때 새로 만든다 (본 프로그램 창 안은 소리 끄기와 헷갈리므로 제외)
+  let stuck = 0;
+  function wake() {
+    if (!ctx || hidden || ctx.state === "running" || !stuck || Date.now() - stuck < 2500 || window.__tltSound) return ensure();
+    const old = ctx; ctx = null; song = null; stuck = 0; try { old.close().catch(() => {}); } catch {}
+    return ensure();
   }
   let hidden = false;
   const G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -276,7 +284,7 @@ window.PLAudio = (function () {
   }
   document.addEventListener("visibilitychange", () => {
     hidden = document.hidden; if (!ctx) return;
-    if (hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
+    stuck = 0; if (hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
   });
 
   // ===== 효과음 =====
@@ -332,7 +340,7 @@ window.PLAudio = (function () {
 
   const api = {
     tracks: Object.keys(TRACKS),
-    unlock() { if (ensure() && wanted) start(wanted); },
+    unlock() { if (wake() && wanted) start(wanted); },
     startBGM(name) { wanted = name; if (ctx) start(name); },
     stopBGM() { wanted = null; if (song) { song.out.gain.setTargetAtTime(0, ctx.currentTime, 0.2); song = null; } },
     setHeat(v) { heat = Math.max(0, Math.min(1, v)); },

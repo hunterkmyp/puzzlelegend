@@ -211,8 +211,8 @@ function init(hooks) {
   addEventListener('keydown', (ev) => {
     if (!active() || ev.ctrlKey || ev.metaKey || ev.altKey || !$('modal').classList.contains('hidden')) return;
     const k = ev.key, D = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[k];
-    if (k === 'Escape' || k.toLowerCase() === 'p') { ev.preventDefault(); return pause(); }
-    if (k.toLowerCase() === 'z') return undo();
+    if (k === 'Escape' || H.keyOf(ev) === 'p') { ev.preventDefault(); return pause(); }
+    if (H.keyOf(ev) === 'z') return undo();
     if (D) { ev.preventDefault(); if (blocked()) return; const p = cur || [2, 2], u = cur ? p[0] + D[0] : p[0], v = cur ? p[1] + D[1] : p[1]; if (u < 0 || u >= C.ROWS || v < 0 || v > 5) return; cur = [u, v]; if (sel) { const s = sel; sel = null; return act([s[0], s[1], u, v]); } marks(); }
     else if ((k === ' ' || k === 'Enter') && cur && !blocked()) { ev.preventDefault(); sel = sel ? null : cur.slice(); marks(); }
   });
