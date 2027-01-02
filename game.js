@@ -334,7 +334,7 @@
 
   // ===== 2. 원정 =====
   function saveRun() {
-    const r = { v: 1, diff: state.diff, seedStr: state.seedStr, actIdx: state.actIdx, relics: state.relics.map((x) => x.id), heroes: state.heroes.map((h) => h.id), map: state.map, currentRow: state.currentRow, lastNodeId: state.lastNodeId, cleared: [...state.clearedIds] };
+    const r = { v: 1, diff: state.diff, seedStr: state.seedStr, actIdx: state.actIdx, relics: state.relics.map((x) => x.id), heroes: state.heroes.map((h) => h.id), map: state.map, currentRow: state.currentRow, lastNodeId: state.lastNodeId, cleared: [...state.clearedIds], won: state.won || null };
     Object.keys(RUN0()).forEach((k) => (r[k] = state[k])); store.set(RUN_KEY, JSON.stringify(r));
   }
   const LABEL = { battle: "전투", elite: "정예", camp: "모닥불", forge: "대장간", shop: "교역상" };
@@ -355,16 +355,17 @@
     }
     const ids = new Set(map.flat().map((n) => n.id)), last = ids.has(r.lastNodeId) && +r.lastNodeId[0] === cur - 1 ? r.lastNodeId : null; if (cur && !last) return null;
     const maxHp = num(r.maxHp, 1, 4999, 0), hp = num(r.hp, 0, maxHp, 0); if (!(hp > 0)) return null;
-    return { v: 1, diff: Object.hasOwn(DIFF, r.diff) ? r.diff : "n", seedStr: r.seedStr.slice(0, 20), actIdx: act, currentRow: cur, lastNodeId: last, map, heroes: [...r.heroes], relics: r.relics.filter((id) => RELICS.some((x) => x.id === id)).slice(0, 60), cleared: r.cleared.filter((id) => ids.has(id)), hp, maxHp, gold: int(r.gold, 0, 99999, 0), atkBonus: num(r.atkBonus, 0, 20, 0), energyMult: num(r.energyMult, 0.1, 20, 1), healMult: num(r.healMult, 0.1, 20, 1), comboMult: num(r.comboMult, 0, 20, 0), knockMult: num(r.knockMult, 0.1, 20, 1), bigMatchMult: num(r.bigMatchMult, 0.1, 20, 1) };
+    const w = obj(r.won), wn = map[cur].find((n) => n.id === w.id), won = wn && (cur === 0 || map[cur - 1].find((n) => n.id === last).next.includes(wn.id)) && ["battle", "elite", "boss"].includes(wn.type) && ["S", "A", "B"].includes(w.grade) ? { id: wn.id, grade: w.grade, k: num(w.k, 0, 1, 0), combo: int(w.combo, 1, 99, 1), sec: int(w.sec, 0, 99999, 0), gold: int(w.gold, 0, 65, 0), earn: int(w.earn, 0, 43, 0) } : null;
+    return { v: 1, won, diff: Object.hasOwn(DIFF, r.diff) ? r.diff : "n", seedStr: r.seedStr.slice(0, 20), actIdx: act, currentRow: cur, lastNodeId: last, map, heroes: [...r.heroes], relics: r.relics.filter((id) => RELICS.some((x) => x.id === id)).slice(0, 60), cleared: r.cleared.filter((id) => ids.has(id)), hp, maxHp, gold: int(r.gold, 0, 99999, 0), atkBonus: num(r.atkBonus, 0, 20, 0), energyMult: num(r.energyMult, 0.1, 20, 1), healMult: num(r.healMult, 0.1, 20, 1), comboMult: num(r.comboMult, 0, 20, 0), knockMult: num(r.knockMult, 0.1, 20, 1), bigMatchMult: num(r.bigMatchMult, 0.1, 20, 1) };
   }
   function loadRun() { try { return cleanRun(JSON.parse(store.get(RUN_KEY) || "null")); } catch { return null; } }
   function resumeRun(r) {
     Object.keys(RUN0()).forEach((k) => (state[k] = r[k]));
-    Object.assign(state, { mode: "rogue", diff: r.diff, seedStr: r.seedStr, actIdx: r.actIdx, map: r.map, currentRow: r.currentRow, lastNodeId: r.lastNodeId, clearedIds: new Set(r.cleared), relics: r.relics.map((id) => RELICS.find((x) => x.id === id)).filter(Boolean), heroes: r.heroes.map(heroOf) });
-    showScreen("map");
+    Object.assign(state, { mode: "rogue", diff: r.diff, seedStr: r.seedStr, actIdx: r.actIdx, map: r.map, currentRow: r.currentRow, lastNodeId: r.lastNodeId, clearedIds: new Set(r.cleared), relics: r.relics.map((id) => RELICS.find((x) => x.id === id)).filter(Boolean), heroes: r.heroes.map(heroOf), won: r.won });
+    showScreen("map"); if (r.won) { state.activeNode = r.map[r.currentRow].find((n) => n.id === r.won.id); state.kind = state.activeNode.type; reward(); }
   }
   function startRun(seed, diff = "n") {
-    Object.assign(state, RUN0(), { mode: "rogue", diff, seedStr: seed, actIdx: 0, relics: [], heroes: meta.selectedHeroIds.map(heroOf), rng: makeRng(hashSeed(seed)) });
+    Object.assign(state, RUN0(), { mode: "rogue", diff, won: null, activeNode: null, seedStr: seed, actIdx: 0, relics: [], heroes: meta.selectedHeroIds.map(heroOf), rng: makeRng(hashSeed(seed)) });
     generateActMap(); showScreen("map"); tell("a");
   }
   function generateActMap() {
@@ -423,6 +424,7 @@
   }
   function enterNode(n) { state.activeNode = n; const f = { camp: openCamp, forge: openForge, shop: openShop }[n.type]; if (f) f(); else startBattle(n.type); }
   function completeNode() {
+    state.won = null;
     const n = state.activeNode; if (n) { state.clearedIds.add(n.id); state.lastNodeId = n.id; }
     if (n && n.type === "boss") {
       if (state.actIdx + 1 >= ACTS.length) {
@@ -627,19 +629,25 @@
     if (state.waveIdx + 1 < state.waveTotal) { state.gap = true; state.waveIdx++; hud(); (function next() { setTimeout(() => { if (id !== state.battle || state.over) return; if (state.paused || modalOpen()) return next(); spawnWave(state.waveIdx); }, 480); })(); }
     else { stopLoop(); state.weakCol = -1; lanes(); setTimeout(() => { if (id === state.battle) win(); }, 700); }
   }
+  const gradeBox = (grade, k, combo, sec) => el("div", "result", `<div class="grade ${grade}">${grade}</div><dl><dt>남은 성벽</dt><dd>${Math.round(k * 100)}%</dd><dt>최고 연쇄</dt><dd>${combo}</dd><dt>걸린 시간</dt><dd>${sec}초</dd></dl>`);
   function win() {
     A.win(); const k = state.hp / state.maxHp, sec = Math.round(state.time), grade = k >= 0.72 && state.maxCombo >= 2 && sec <= 30 * state.waveTotal ? "S" : k >= 0.4 ? "A" : "B";
     const base = { boss: 50, elite: 32 }[state.kind] || 20, gold = base + ({ S: 15, A: 8 }[grade] || 0), earn = Math.round(gold * 0.65);
     meta.totalWins++; if (grade === "S") meta.sGrades++; meta.metaGold += earn;
-    const res = el("div", "result", `<div class="grade ${grade}">${grade}</div><dl><dt>남은 성벽</dt><dd>${Math.round(k * 100)}%</dd><dt>최고 연쇄</dt><dd>${state.maxCombo}</dd><dt>걸린 시간</dt><dd>${sec}초</dd></dl>`);
+    const res = gradeBox(grade, k, state.maxCombo, sec);
     if (state.mode === "classic") {
       const s = state.classicStage, cl = meta.cl[state.diff]; if (s >= cl.max && s < 50) cl.max = s + 1; const rk = { S: 3, A: 2, B: 1 }; if (!(rk[cl.stars[s]] >= rk[grade])) cl.stars[s] = grade; saveMeta();
       return openModal({ title: s === 50 ? "50단계를 모두 막아 냈습니다" : "성벽을 지켰습니다", desc: `보관 골드 +${earn}`, body: [res], actions: [shareBtn({ act: state.actIdx, title: `방어전 ${s}단계`, big: `${grade}등급`, rows: [`남은 성벽 ${Math.round(k * 100)}%`, `최고 연쇄 ${state.maxCombo}`, `${DIFF[state.diff].name} 난이도`], heroes: state.heroes.map((h) => h.id) }), { label: "첫 화면", go: () => showScreen("title") }, ...(s < 50 ? [{ label: s % 10 === 9 ? "보스에게 도전" : "다음 단계", cls: "btn-gold", go: () => launchStage(s + 1, state.diff) }] : [])] });
     }
     state.gold += gold; const locked = HEROES.find((x) => !meta.unlockedHeroes.includes(x.id)); let msg = "";
     if (locked && state.rng() < 0.38) { meta.unlockedHeroes.push(locked.id); msg = `<br>${josa(locked.name, "을", "를")} 편성할 수 있게 되었습니다.`; } saveMeta();
-    const p = [...RELICS]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(state.rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-    const nh = pick(state.rng, freeHeroes()), body = [res, el("p", "sub", "보상을 하나 고르세요"), ...p.slice(0, 2).map((r) => card({ pic: I.art(r.icon), title: r.name, desc: r.desc, go: () => { r.apply(state); state.relics.push(r); A.buy(); completeNode(); } })), card({ pic: face(nh.id), title: `${nh.name} 합류`, desc: nh.desc, go: () => placeHero(nh, completeNode) })];
+    // 보상을 고르기 전에 창이 닫혀도 이긴 것이 남게 저장
+    state.won = { id: state.activeNode ? state.activeNode.id : "", grade, k, combo: state.maxCombo, sec, gold, earn }; if (state.won.id) saveRun(); reward(msg);
+  }
+  function reward(msg = "") {
+    const { grade, k, combo, sec, gold, earn } = state.won, rng = makeRng(hashSeed(`${state.seedStr}|${state.actIdx}|${state.currentRow}|reward`)); // 다시 열어도 같은 보상
+    const res = gradeBox(grade, k, combo, sec), p = [...RELICS]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    const nh = pick(rng, freeHeroes()), body = [res, el("p", "sub", "보상을 하나 고르세요"), ...p.slice(0, 2).map((r) => card({ pic: I.art(r.icon), title: r.name, desc: r.desc, go: () => { r.apply(state); state.relics.push(r); A.buy(); completeNode(); } })), card({ pic: face(nh.id), title: `${nh.name} 합류`, desc: nh.desc, go: () => placeHero(nh, completeNode) })];
     openModal({ title: state.kind === "boss" ? `${josa(theAct().boss, "을", "를")} 물리쳤습니다` : "성벽을 지켰습니다", desc: `원정 골드 +${gold}, 보관 골드 +${earn}${msg}`, body, wide: true, layout: "trio" });
   }
   // 영웅 기술
