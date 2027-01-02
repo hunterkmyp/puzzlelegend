@@ -122,9 +122,19 @@
   function layout() {
     const paint = (id, fn) => { const c = $(id), b = c.getBoundingClientRect(); if (b.width > 4 && b.height > 4) fn(c, b.width, b.height); };
     if (screens.title.classList.contains("active")) paint("title-scene", (c, w, h) => Scene.paint(c, w, h, Math.min(4, meta.bestAct - 1), 0.52));
-    if (screens.map.classList.contains("active")) { paint("map-paper", (c, w, h) => Scene.parchment(c, w, h, state.actIdx)); drawLines(); }
+    if (screens.map.classList.contains("active")) { fitRelics(); fitMap(); paint("map-paper", (c, w, h) => Scene.parchment(c, w, h, state.actIdx)); drawLines(); }
     Puzzle.fit();
     if (inBattle()) { paint("field-scene", (c, w, h) => Scene.paint(c, w, h, state.actIdx, 0.24)); FX.resize(); }
+  }
+  // 유물이 한 줄에 다 안 들어가면 들어가는 만큼만 보이고 나머지는 +개수로
+  function fitRelics() {
+    const box = $("map-relics"), L = [...box.querySelectorAll(".rl")], old = box.querySelector(".more"); if (old) old.remove(); L.forEach((x) => { x.hidden = false; }); if (!L.length || box.scrollWidth <= box.clientWidth) return;
+    const more = el("b", "more"); box.append(more); let n = 0; while (L.length && (n === 0 || box.scrollWidth > box.clientWidth)) { L.pop().hidden = true; more.textContent = L.length ? `+${++n}` : `유물 ${++n}`; }
+  }
+  // 세로 화면에서 칸이 위쪽 상태 줄을 덮지 않게, 남은 높이에 맞춰 칸 크기를 정한다
+  function fitMap() {
+    const box = $("map-nodes"), n = state.map.length; box.style.removeProperty("--ns"); if (!n || getComputedStyle(box).flexDirection !== "column-reverse") return;
+    const name = box.querySelector(".node b"), t = (name ? name.offsetHeight : 18) + 3; box.style.setProperty("--ns", Math.max(26, Math.floor((box.clientHeight - n * t) / (n - 1 + 1.5))) + "px");
   }
   let rz = 0; const relayout = () => { clearTimeout(rz); rz = setTimeout(layout, 60); };
   addEventListener("resize", relayout); addEventListener("orientationchange", relayout);
@@ -427,7 +437,7 @@
     $("map-title").textContent = theAct().name;
     $("map-hp").innerHTML = `${I.art("life")}${Math.ceil(state.hp)}/${state.maxHp}`; $("map-gold").innerHTML = `${I.art("gold")}${state.gold}`; $("map-atk").innerHTML = `${I.art("battle")}+${Math.round(state.atkBonus * 100)}%`;
     const count = {}; state.relics.forEach((r) => (count[r.id] = (count[r.id] || 0) + 1));
-    const ids = Object.keys(count); $("map-relics").innerHTML = ids.length ? ids.map((id) => I.art(RELICS.find((r) => r.id === id).icon) + (count[id] > 1 ? `<small>${count[id]}</small>` : "")).join("") : "아직 유물이 없습니다"; $("map-relics").classList.toggle("empty", !ids.length);
+    const ids = Object.keys(count); $("map-relics").innerHTML = ids.length ? ids.map((id) => `<span class="rl">${I.art(RELICS.find((r) => r.id === id).icon)}${count[id] > 1 ? `<small>${count[id]}</small>` : ""}</span>`).join("") : "아직 유물이 없습니다"; $("map-relics").classList.toggle("empty", !ids.length);
     $("map-relics").onclick = () => { if (ids.length) openModal({ title: "가진 유물", x: () => {}, body: ids.map((id) => { const r = RELICS.find((x) => x.id === id); return card({ pic: I.art(r.icon), title: r.name + (count[id] > 1 ? ` ${count[id]}개` : ""), desc: r.desc }); }) }); };
     const av = available(), box = $("map-nodes"); box.replaceChildren();
     state.map.forEach((row, ri) => {
@@ -510,6 +520,7 @@
     if (!store.get(TUT_KEY)) return startLesson(() => startBattle(kind));
     if (kind === "boss" && state.mode === "rogue" && !told) { told = true; return tell("b", () => startBattle(kind)); } told = false;
     const haz = state.mode === "rogue" ? { 2: "wind", 4: "fire" }[state.actIdx] : ""; if (haz && !store.get("pl_tip_" + haz)) { store.set("pl_tip_" + haz, "1"); return openModal({ title: HAZ[haz][0], desc: HAZ[haz][1], actions: [{ label: "전투 시작", cls: "btn-gold", go: () => { told = true; startBattle(kind); } }] }); }
+    state.hp0 = state.hp; // 물러날 때 전투 안에서 고친 성벽은 남기지 않는다
     const act = theAct(); state.energy = 25; $("lesson").classList.add("hidden");
     setup(kind === "boss" ? "boss" : "act" + (state.actIdx + 1));
     // 무리 수: 1장 2번, 2~3장 3번, 4~5장 4번 (보스전은 마지막이 보스). 같은 무리가 잇달아 나오지 않게
@@ -877,9 +888,9 @@
   }
   function pause() {
     if (state.over || state.paused || modalOpen()) return; state.paused = true; const back = () => { state.paused = false; restHint(); };
-    const again = () => { state.paused = false; pause(); }, leave = () => { after = null; $("lesson").classList.add("hidden"); stopLoop(); state.battle++; state.paused = false; if (state.mode === "rogue") showScreen("map"); else showScreen("title"); };
+    const again = () => { state.paused = false; pause(); }, leave = () => { after = null; $("lesson").classList.add("hidden"); stopLoop(); state.battle++; state.paused = false; if (state.mode === "rogue") { state.hp = Math.min(state.hp, state.hp0); showScreen("map"); } else showScreen("title"); };
     const menu = el("div", "slots"); [["전투 방법", "book", () => openGuide(again)], ["설정", "gear", () => openSettings(again)], [state.mode === "rogue" ? "지도로 물러나기" : "그만두기", "flag", leave]].forEach(([t, i, f]) => { const b = el("button", "btn btn-stone tall", `${I.ui(i)}${t}`); b.onclick = () => { closeModal(); f(); }; menu.append(b); });
-    openModal({ title: "잠시 멈춤", desc: state.mode === "rogue" ? "물러나면 이 전투를 처음부터 다시 합니다. 깎인 성벽은 그대로입니다." : "", body: [menu], x: back, actions: [{ label: "계속하기", cls: "btn-gold", icon: "play", go: back }] });
+    openModal({ title: "잠시 멈춤", desc: state.mode === "rogue" ? "물러나면 이 전투를 처음부터 다시 합니다. 깎인 성벽은 그대로이고, 전투에서 고친 것은 사라집니다." : "", body: [menu], x: back, actions: [{ label: "계속하기", cls: "btn-gold", icon: "play", go: back }] });
   }
   $("btn-pause").onclick = pause;
   $("btn-speed").onclick = () => { state.speed = state.speed === 1 ? 2 : 1; $("btn-speed").classList.toggle("on", state.speed === 2); A.ui(); };
