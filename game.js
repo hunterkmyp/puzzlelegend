@@ -488,9 +488,9 @@
       card({ pic: I.art("kshield"), title: "성벽: 최대 체력 +25", desc: "늘어난 만큼 바로 채워집니다", go: () => { state.maxHp += 25; healRun(25); A.buy(); completeNode(); } })] });
   }
   // 새 영웅이 들어올 자리를 직접 고름
-  function placeHero(h, done) {
+  function placeHero(h, done, back) { // back: 잘못 눌렀을 때 앞 창으로
     const s = el("div", "slots"); state.heroes.forEach((o, i) => { const b = el("button", "slot", face(o.id) + o.name); b.onclick = () => { closeModal(); state.heroes[i] = h; if (!meta.unlockedHeroes.includes(h.id)) { meta.unlockedHeroes.push(h.id); saveMeta(); } A.energyFull(); done(); }; s.append(b); });
-    openModal({ title: `${josa(h.name, "이", "가")} 합류합니다`, desc: `「${h.skillName}」 ${h.desc}. 누구와 바꿀까요?`, body: [s] });
+    openModal({ title: `${josa(h.name, "이", "가")} 합류합니다`, desc: `「${h.skillName}」 ${h.desc}. 누구와 바꿀까요?`, body: [s], actions: [{ label: "다른 것 고르기", go: back }] });
   }
   const freeHeroes = () => HEROES.filter((x) => !state.heroes.some((y) => y.id === x.id));
   function openShop() {
@@ -498,7 +498,7 @@
     const { r, h } = state.shop, buy = (c, f) => () => { state.gold -= c; A.buy(); f(); };
     openModal({ title: "교역상", desc: `가진 골드 <b>${state.gold}</b>. 한 가지만 살 수 있습니다.`, body: [
       card({ pic: I.art(r.icon), title: r.name, desc: r.desc, cost: 25, off: state.gold < 25, go: buy(25, () => { r.apply(state); state.relics.push(r); completeNode(); }) }),
-      card({ pic: face(h.id), title: h.name, desc: h.desc, cost: 30, off: state.gold < 30, go: () => placeHero(h, () => { state.gold -= 30; completeNode(); }) }),
+      card({ pic: face(h.id), title: h.name, desc: h.desc, cost: 30, off: state.gold < 30, go: () => placeHero(h, () => { state.gold -= 30; completeNode(); }, openShop) }),
       card({ pic: I.art("potion"), title: "치유 성수", desc: "성벽 +35", cost: 15, off: state.gold < 15, go: buy(15, () => { healRun(35); completeNode(); }) })
     ], actions: [{ label: "사지 않고 지나가기", go: completeNode }] });
   }
@@ -689,7 +689,7 @@
   function reward(msg = "") {
     const { grade, k, combo, sec, gold, earn } = state.won, rng = makeRng(hashSeed(`${state.seedStr}|${state.actIdx}|${state.currentRow}|reward`)); // 다시 열어도 같은 보상
     const res = gradeBox(grade, k, combo, sec), p = [...RELICS]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-    const nh = pick(rng, freeHeroes()), body = [res, el("p", "sub", "보상을 하나 고르세요"), ...p.slice(0, 2).map((r) => card({ pic: I.art(r.icon), title: r.name, desc: r.desc, go: () => { r.apply(state); state.relics.push(r); A.buy(); completeNode(); } })), card({ pic: face(nh.id), title: `${nh.name} 합류`, desc: nh.desc, go: () => placeHero(nh, completeNode) })];
+    const nh = pick(rng, freeHeroes()), body = [res, el("p", "sub", "보상을 하나 고르세요"), ...p.slice(0, 2).map((r) => card({ pic: I.art(r.icon), title: r.name, desc: r.desc, go: () => { r.apply(state); state.relics.push(r); A.buy(); completeNode(); } })), card({ pic: face(nh.id), title: `${nh.name} 합류`, desc: nh.desc, go: () => placeHero(nh, completeNode, () => reward(msg)) })];
     openModal({ title: state.kind === "boss" ? `${josa(theAct().boss, "을", "를")} 물리쳤습니다` : "성벽을 지켰습니다", desc: `원정 골드 +${gold}, 보관 골드 +${earn}${msg}`, body, wide: true, layout: "trio" });
   }
   // 영웅 기술
@@ -841,8 +841,8 @@
     const dmg = Math.round(u.atk * lv * (five ? 2.15 * state.bigMatchMult : four ? 1.55 * state.bigMatchMult : 1) * (1 + (state.combo - 1) * (0.2 + state.comboMult)) * (1 + state.atkBonus));
     A.match(run.type, run.len, state.combo); state.energy = Math.min(100, state.energy + run.len * 3.6 * state.energyMult);
     const cols = [...new Set(run.cells.map((x) => x.c))]; lanes(cols); clearTimeout(lanes.t); lanes.t = setTimeout(() => lanes(), 380);
-    if (five) { meta.ultCount++; saveMeta(); bannerPic(I.crest(run.type), u.ult5, "ult"); shake(); A.ult(); if (u.kind !== "heal") [...state.enemies].forEach((e) => { e.y = Math.max(4, e.y - 16); damage(e, Math.round(dmg * 0.92), u.kind, u.tag, true, run.type); }); }
-    else if (four) { bannerPic(I.crest(run.type), u.skill4); shake(); if (run.type === "knight") state.enemies.forEach((e) => { e.y = Math.max(4, e.y - 12); }); else if (run.type === "archer" || run.type === "mage") [...state.enemies].forEach((e) => damage(e, Math.round(dmg * 0.55), u.kind, u.tag, false, run.type)); else if (run.type === "berserk") state.enemies.forEach((e) => { if (e.status !== "oil" && e.y >= 40) e.status = "burn"; }); }
+    if (five) { meta.ultCount++; saveMeta(); bannerPic(I.crest(run.type), u.ult5, "ult"); shake(); A.ult(); if (u.kind !== "heal") [...state.enemies].forEach((e) => { e.y = Math.max(4, e.y - 16 * (run.type === "knight" ? state.knockMult : 1)); damage(e, Math.round(dmg * 0.92), u.kind, u.tag, true, run.type); }); }
+    else if (four) { bannerPic(I.crest(run.type), u.skill4); shake(); if (run.type === "knight") state.enemies.forEach((e) => { e.y = Math.max(4, e.y - 12 * state.knockMult); }); else if (run.type === "archer" || run.type === "mage") [...state.enemies].forEach((e) => damage(e, Math.round(dmg * 0.55), u.kind, u.tag, false, run.type)); else if (run.type === "berserk") state.enemies.forEach((e) => { if (e.status !== "oil" && e.y >= 40) e.status = "burn"; }); }
     if (u.kind === "heal") { healWall(Math.round(run.len * 3.8 * (five ? 2 : four ? 1.4 : 1) * state.healMult * lv)); if ((four || five) && state.locked.size + state.fire.size) { state.locked.clear(); state.fire.clear(); state.doused = true; A.iceBreak(); marks(); } return; }
     const live = state.enemies.filter((e) => e.hp > 0), big = five ? 54 : four ? 44 : 34, fly = (e, c) => { const s = cellPos(run.cells.find((x) => x.c === c)?.r ?? run.cells[0].r, c), p = e ? at(e) : null, L = $("lanes").getBoundingClientRect(), o = $("fx").getBoundingClientRect(); FX.shoot(s.x, s.y, p ? p.x : L.left - o.left + (c + 0.5) * L.width / 6, p ? p.y : L.top - o.top + L.height * 0.35, null, run.type, big, 170); };
     if (run.dir === "h") {
